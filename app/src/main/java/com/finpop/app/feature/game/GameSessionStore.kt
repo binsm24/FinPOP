@@ -21,6 +21,7 @@ data class GameSessionUi(
     val error: String? = null,
     val clockOffsetMillis: Long = 0,
     val acknowledgedAiResult: String? = null,
+    val acknowledgedGoldenEvent: String? = null,
     val finishAfterPurchase: Boolean = false,
     val initiativeResult: ServerInitiativeResult? = null,
     val initiativeSecondsRemaining: Int = 5,
@@ -128,6 +129,13 @@ class GameSessionStore(
                         save(record.copy(gameId = id, pending = null))
                         command = GameCommand(GameOperation.GET, id)
                         api.execute(command)
+                    } else if (command.operation in setOf(GameOperation.EVENT_DECISION, GameOperation.EVENT_TIMEOUT, GameOperation.AI_EVENT_DECISION) &&
+                        error.code in setOf("STATE_CONFLICT", "EVENT_ALREADY_RESOLVED")) {
+                        // 다른 요청이 먼저 확정한 정상 경합은 최신 결과 조회로 복구합니다.
+                        val id = requireNotNull(command.gameId)
+                        save(record.copy(gameId = id, pending = null))
+                        command = GameCommand(GameOperation.GET, id)
+                        api.execute(command)
                     } else throw error
                 }
                 ensureActive()
@@ -157,6 +165,7 @@ class GameSessionStore(
                 val next = GameRecoveryRecord(gameId = reply.game.gameId,
                     initiativeResult = initiative,
                     acknowledgedAiResult = record.acknowledgedAiResult.takeIf { sameGame },
+                    acknowledgedGoldenEvent = record.acknowledgedGoldenEvent.takeIf { sameGame },
                     presentedPurchaseEvents = ((if (sameGame) record.presentedPurchaseEvents else emptyList()) +
                         listOfNotNull(event?.eventId)).takeLast(64),
                     finishTurnId = finishedTurn?.takeIf { it == reply.game.currentTurnId && reply.game.currentPlayerId == "P1" })
@@ -169,6 +178,7 @@ class GameSessionStore(
                 mutable.value = state.value.copy(game = reply.game, pending = null, rolling = false,
                     dice = reply.diceValue ?: old.dice, animatedPosition = if (animate) old.game?.player(actor)?.position else null,
                     clockOffsetMillis = offset, acknowledgedAiResult = next.acknowledgedAiResult,
+                    acknowledgedGoldenEvent = next.acknowledgedGoldenEvent,
                     finishAfterPurchase = next.finishTurnId != null,
                     initiativeResult = initiative,
                     initiativeSecondsRemaining = if (old.initiativeResult == initiative) old.initiativeSecondsRemaining else 5,
@@ -222,6 +232,8 @@ class GameSessionStore(
         val game = current.game ?: return
         if (current.busy || current.pending != null || current.error != null || !current.foreground) return
         if (current.initiativeResult != null && operation !in setOf(GameOperation.PAUSE, GameOperation.RESUME, GameOperation.ABANDON)) return
+        if (operation in setOf(GameOperation.COMPLETE, GameOperation.AI_COMPLETE) && game.lastEventResult?.let {
+            it.eventInstanceId != current.acknowledgedGoldenEvent } == true) return
         val allowed = when (operation) {
             GameOperation.PAUSE -> game.status == "ACTIVE"
             GameOperation.RESUME -> game.status == "PAUSED"
@@ -340,6 +352,51 @@ class GameSessionStore(
             game.currentTurnId?.let { action(GameOperation.SKIP_ISLAND, buildJsonObject { put("turnId", it) }) }
     }
 
+    fun chooseGoldenTarget(serverTileId: Int) {
+        val game = state.value.game ?: return
+        val event = game.pendingEvent ?: return
+        if (game.currentPlayerId != "P1" || game.phase != "EVENT_PENDING" ||
+            event.candidateTiles.none { it.tileId == serverTileId }) return
+        action(GameOperation.EVENT_DECISION, buildJsonObject {
+            put("eventInstanceId", event.eventInstanceId); put("targetTileId", serverTileId)
+        })
+    }
+
+    fun timeoutGoldenEvent() {
+        val game = state.value.game ?: return
+        val event = game.pendingEvent ?: return
+        if (game.currentPlayerId == "P1" && game.phase == "EVENT_PENDING")
+            action(GameOperation.EVENT_TIMEOUT, buildJsonObject { put("eventInstanceId", event.eventInstanceId) })
+    }
+
+    /** 팀원 결과 팝업의 확인 버튼에 연결합니다. 기록 저장 후 차례 마무리를 이어갑니다. */
+    fun acknowledgeGoldenEvent() {
+        val current = state.value
+        val game = current.game ?: return
+        val result = game.lastEventResult ?: return
+        if (current.busy || current.pending != null || current.error != null || !current.foreground ||
+            game.status != "ACTIVE" || game.phase != "TURN_REVIEW" || result.eventInstanceId == current.acknowledgedGoldenEvent) return
+        val epoch = generation
+        val user = owner
+        mutable.value = current.copy(busy = true)
+        activeJob = scope.launch {
+            try {
+                val next = record.copy(acknowledgedGoldenEvent = result.eventInstanceId,
+                    finishTurnId = if (game.currentPlayerId == "P1") game.currentTurnId else record.finishTurnId)
+                user?.let { journal.write(it, next) }
+                ensureActive()
+                if (epoch == generation) {
+                    record = next
+                    mutable.value = state.value.copy(acknowledgedGoldenEvent = result.eventInstanceId,
+                        finishAfterPurchase = next.finishTurnId != null)
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) {
+                if (epoch == generation) mutable.value = state.value.copy(error = "이벤트 확인 기록을 저장하지 못했습니다. 다시 시도해 주세요.")
+            } finally { finishRequest(epoch) }
+        }
+    }
+
     fun acknowledgeAiResult() {
         val current = state.value
         val result = current.game?.lastQuizResult ?: return
@@ -376,6 +433,12 @@ class GameSessionStore(
         if (current.busy || current.pending != null || current.error != null || !current.foreground || game.status != "ACTIVE") return
         if (game.phase == "INITIATIVE_PENDING") { initiative(); return }
         if (current.initiativeResult != null) return
+        if (game.lastEventResult?.let { it.eventInstanceId != current.acknowledgedGoldenEvent } == true) return
+        if (game.phase == "EVENT_PENDING" && game.currentPlayerId == "P2") {
+            game.pendingEvent?.let { action(GameOperation.AI_EVENT_DECISION,
+                buildJsonObject { put("eventInstanceId", it.eventInstanceId) }) }
+            return
+        }
         if (game.currentPlayerId == "P1") {
             if (game.phase == "TURN_REVIEW" && current.finishAfterPurchase) finishUserResult()
             return

@@ -12,6 +12,7 @@ data class GameRecoveryRecord(
     val gameId: String? = null,
     val pending: GameCommand? = null,
     val acknowledgedAiResult: String? = null,
+    val acknowledgedGoldenEvent: String? = null,
     val presentedPurchaseEvents: List<String> = emptyList(),
     val finishTurnId: String? = null,
     val initiativeResult: ServerInitiativeResult? = null,
