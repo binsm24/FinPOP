@@ -70,12 +70,30 @@ data class ServerPurchaseEvent(
     val eventId: String, val playerId: String, val tileId: Int, val action: String,
 )
 
+@Serializable
+data class ServerInitiativeRoll(
+    @kotlinx.serialization.SerialName("P1") val playerDice: Int,
+    @kotlinx.serialization.SerialName("P2") val aiDice: Int,
+)
+
+@Serializable
+data class ServerInitiativeResult(
+    val gameId: String,
+    val turnId: String,
+    val rolls: List<ServerInitiativeRoll>,
+    val firstPlayerId: String,
+) {
+    fun belongsTo(game: ServerGame): Boolean = game.gameId == gameId && game.currentTurnId == turnId &&
+        game.phase == "TURN_READY" && game.currentPlayerId == firstPlayerId && game.status in setOf("ACTIVE", "PAUSED")
+}
+
 data class ServerGameReply(
     val game: ServerGame,
     val diceValue: Int? = null,
     val movementPath: List<Int> = emptyList(),
     val purchaseEvent: ServerPurchaseEvent? = null,
     val serverTime: String? = null,
+    val initiativeResult: ServerInitiativeResult? = null,
 )
 
 enum class GameOperation(val suffix: String) {
