@@ -40,6 +40,10 @@ import com.finpop.app.feature.quiz.TileQuizPopup
 import com.finpop.app.feature.quiz.specialTileEvent
 import com.finpop.app.feature.splash.SplashScreen
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import kotlinx.coroutines.delay
 import kotlin.random.Random
 import com.finpop.app.ui.component.MainTab
@@ -62,13 +66,22 @@ fun Navigation(
         exitTransition = { fadeOut(tween(350)) },
     ) {
         composable("splash") { entry ->
-            SplashScreen(onEnter = {
-                if (navController.currentBackStackEntry == entry) {
-                    navController.navigate("login") {
+            var hasSession by remember { mutableStateOf<Boolean?>(null) }
+            var splashFinished by remember { mutableStateOf(false) }
+            LaunchedEffect(entry) {
+                hasSession = try { AuthRepository.hasSession() }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { false }
+            }
+            LaunchedEffect(splashFinished, hasSession) {
+                if (splashFinished && hasSession != null && navController.currentBackStackEntry == entry) {
+                    navController.navigate(if (hasSession == true) "game-board" else "login") {
                         popUpTo("splash") { inclusive = true }
+                        launchSingleTop = true
                     }
                 }
-            })
+            }
+            SplashScreen(onEnter = { splashFinished = true })
         }
         composable("login") {
             // 로그인 진행 상태 (로딩 중인 버튼, 에러 메시지)
@@ -86,7 +99,7 @@ fun Navigation(
                             AuthRepository.signInWithGoogle(context)
                             val me = UserRepository.getMyProfile()
                             onMessage("${me.nickname}님 환영해요! (Lv.${me.userLevel})")
-                            navController.navigate("game-board") { launchSingleTop = true }
+                            navController.navigate("game-board") { popUpTo("login") { inclusive = true }; launchSingleTop = true }
                         } catch (e: GetCredentialCancellationException) {
                             // 사용자가 계정 선택 창을 닫음 → 아무것도 안 함
                         } catch (e: Exception) {
@@ -103,7 +116,7 @@ fun Navigation(
                         try {
                             AuthRepository.signInAsGuest()
                             onMessage("게스트로 시작합니다")
-                            navController.navigate("game-board") { launchSingleTop = true }
+                            navController.navigate("game-board") { popUpTo("login") { inclusive = true }; launchSingleTop = true }
                         } catch (e: Exception) {
                             errorMessage = "게스트 입장에 실패했어요: ${e.message}"
                         } finally {
@@ -118,7 +131,44 @@ fun Navigation(
             )
         }
         composable("game-board") {
-            GameBoardDestination(onMessage, resolveAiQuiz)
+            val context = LocalContext.current
+            val scope = rememberCoroutineScope()
+            var showLogoutDialog by remember { mutableStateOf(false) }
+            var signingOut by remember { mutableStateOf(false) }
+            var logoutError by remember { mutableStateOf<String?>(null) }
+            GameBoardDestination(onMessage, resolveAiQuiz, onLogoutRequest = {
+                logoutError = null
+                showLogoutDialog = true
+            })
+            if (showLogoutDialog) {
+                AlertDialog(
+                    onDismissRequest = { if (!signingOut) showLogoutDialog = false },
+                    title = { Text("로그아웃") },
+                    text = { Text(logoutError ?: "로그아웃할까요?\n게스트 계정은 로그아웃 후 다시 접근하지 못할 수 있습니다.") },
+                    confirmButton = {
+                        TextButton(enabled = !signingOut, onClick = {
+                            signingOut = true
+                            logoutError = null
+                            scope.launch {
+                                try {
+                                    AuthRepository.signOut(context)
+                                    showLogoutDialog = false
+                                    navController.navigate("login") {
+                                        popUpTo(navController.graph.id) { inclusive = true }
+                                        launchSingleTop = true
+                                    }
+                                    onMessage("로그아웃했어요")
+                                } catch (cancelled: CancellationException) { throw cancelled }
+                                catch (_: Exception) { logoutError = "로그아웃에 실패했습니다. 다시 시도해 주세요." }
+                                finally { signingOut = false }
+                            }
+                        }) { Text(if (signingOut) "로그아웃 중…" else "로그아웃") }
+                    },
+                    dismissButton = {
+                        TextButton(enabled = !signingOut, onClick = { showLogoutDialog = false }) { Text("취소") }
+                    },
+                )
+            }
         }
     }
 
@@ -136,6 +186,7 @@ fun Navigation(
 private fun GameBoardDestination(
     onMessage: (String) -> Unit,
     resolveAiQuiz: (tileId: Int) -> Boolean,
+    onLogoutRequest: () -> Unit,
 ) {
     BackHandler { /* Keep the current game open on system back. */ }
     var boardState by remember { mutableStateOf(GameBoardUiState()) }
@@ -246,7 +297,7 @@ private fun GameBoardDestination(
         onPurchaseAnimationFinished = { eventId ->
             boardState = boardState.purchaseAnimationFinished(eventId)
         },
-        onMenuClick = { if (!hasPopup) onMessage("메뉴 연결 예정") },
+        onMenuClick = { if (!hasPopup) onLogoutRequest() },
         onTabSelected = { tab ->
             if (!hasPopup && tab != MainTab.Board) onMessage("${tab.label} 화면 연결 예정")
         },
