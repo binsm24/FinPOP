@@ -179,6 +179,7 @@ internal fun TileQuizPopup(
                     }
                 }
 
+                card.abilityText?.let { Body(it) }
                 when (page) {
                     QuizPage.Question -> {
                         Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(5.dp)) {

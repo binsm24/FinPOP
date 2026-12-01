@@ -118,6 +118,7 @@ fun ServerGameBoardRoute(store: GameSessionStore, onExit: () -> Unit, onMessage:
                 explanation = userResult.explanation, timedOut = userResult.resolution == "TIMEOUT",
                 purchaseAvailable = game.phase == "PURCHASE_PENDING",
                 purchasePrice = game.pendingPurchase?.price,
+                abilityText = abilityRewardText(userResult.abilityEvents),
                 settlementText = "서버 판정과 정산 결과를 잔액에 반영했습니다. 확인 후 차례를 마칩니다.")
             else -> null
         }
