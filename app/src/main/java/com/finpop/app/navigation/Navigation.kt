@@ -29,6 +29,12 @@ import com.finpop.app.data.auth.AuthRepository
 import com.finpop.app.data.user.UserRepository
 import com.finpop.app.feature.auth.LoginAction
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.Modifier
 
 /** Local guest entry only; server authentication is connected separately. */
 @Composable
@@ -38,6 +44,19 @@ fun Navigation(
     resolveAiQuiz: (tileId: Int) -> Boolean = { Random.nextBoolean() },
 ) {
     var showGameBoard by rememberSaveable { mutableStateOf(false) }
+    var sessionChecked by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        if (!sessionChecked) {
+            showGameBoard = runCatching { AuthRepository.hasSession() }.getOrDefault(false)
+            sessionChecked = true
+        }
+    }
+
+    if (!sessionChecked) {
+        Box(Modifier.fillMaxSize())
+        return
+    }
 
     BackHandler(enabled = showGameBoard) { showGameBoard = false }
 
@@ -50,6 +69,9 @@ fun Navigation(
             var activeQuizTileId by remember { mutableStateOf<Int?>(null) }
             var quizCollapsed by remember { mutableStateOf(false) }
             var aiQuizCorrect by remember { mutableStateOf<Boolean?>(null) }
+            var showLogoutDialog by remember { mutableStateOf(false) }
+            val context = LocalContext.current
+            val scope = rememberCoroutineScope()
             val activeTile = activeQuizTileId?.let(::quizTile)
             val aiTile = aiQuizCorrect?.let { quizTile(boardState.aiPosition) }
             val hasPopup = activeTile != null || aiTile != null
@@ -108,7 +130,7 @@ fun Navigation(
                 onPurchaseAnimationFinished = { eventId ->
                     boardState = boardState.purchaseAnimationFinished(eventId)
                 },
-                onMenuClick = { if (!hasPopup) onMessage("메뉴 연결 예정") },
+                onMenuClick = { if (!hasPopup) showLogoutDialog = true },
                 onTabSelected = { tab ->
                     if (!hasPopup && tab != MainTab.Board) onMessage("${tab.label} 화면 연결 예정")
                 },
@@ -148,6 +170,27 @@ fun Navigation(
                     { AiQuizResultPopup(tile, correct, onConfirm = ::finishAiTurn) }
                 },
             )
+
+            if (showLogoutDialog) {
+                AlertDialog(
+                    onDismissRequest = { showLogoutDialog = false },
+                    title = { Text("로그아웃") },
+                    text = { Text("로그아웃할까요?\n게스트로 이용 중이면 진행 기록이 사라질 수 있어요.") },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            showLogoutDialog = false
+                            scope.launch {
+                                runCatching { AuthRepository.signOut(context) }
+                                onMessage("로그아웃했어요")
+                                showGameBoard = false
+                            }
+                        }) { Text("로그아웃") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showLogoutDialog = false }) { Text("취소") }
+                    },
+                )
+            }
         } else {
             // 로그인 진행 상태 (로딩 중인 버튼, 에러 메시지)
             val context = LocalContext.current
