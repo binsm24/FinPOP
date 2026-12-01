@@ -20,6 +20,8 @@ data class ServerGame(
     val pendingQuiz: ServerQuiz? = null,
     val pendingPurchase: ServerPurchase? = null,
     val lastQuizResult: ServerQuizResult? = null,
+    val pendingEvent: ServerGoldenEvent? = null,
+    val lastEventResult: ServerGoldenEventResult? = null,
 ) {
     fun player(id: String) = players.single { it.playerId == id }
 }
@@ -96,7 +98,26 @@ data class ServerGameReply(
     val initiativeResult: ServerInitiativeResult? = null,
 )
 
+@Serializable
+data class ServerGoldenCandidate(val tileId: Int, val price: Int, val ownerPlayerId: String)
+
+@Serializable
+data class ServerGoldenEvent(
+    val eventInstanceId: String, val eventType: String, val playerId: String, val turnId: String,
+    val sourceTileId: Int, val candidateTiles: List<ServerGoldenCandidate>, val deadlineAt: String,
+    val remainingMs: Int? = null,
+)
+
+@Serializable
+data class ServerGoldenEventResult(
+    val eventInstanceId: String, val eventType: String, val playerId: String, val turnId: String,
+    val sourceTileId: Int, val amount: Int, val positionBefore: Int, val positionAfter: Int,
+    val selectionMode: String, val targetTileId: Int? = null,
+    val previousOwnerPlayerId: String? = null, val ownerPlayerId: String? = null,
+)
+
 enum class GameOperation(val suffix: String) {
+    EVENT_DECISION("/event-decisions"), EVENT_TIMEOUT("/event-timeouts"), AI_EVENT_DECISION("/ai/event-decisions"),
     PAUSE("/pause"), RESUME("/resume"), ABANDON("/abandon"),
     CREATE(""), GET(""), INITIATIVE("/initiative"), ROLL("/rolls"),
     ANSWER("/quiz-answers"), TIMEOUT("/quiz-timeouts"), PURCHASE("/purchases"),

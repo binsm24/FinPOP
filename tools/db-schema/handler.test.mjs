@@ -167,3 +167,20 @@ for (const operation of ['pause','resume','abandon']) {
   assert.equal(r.status,400);assert.equal(f.calls.length,0);
  });
 }
+
+for(const [path,operation,extra] of [
+ ['event-decisions','event-decision',{targetTileId:1}],['event-timeouts','event-timeout',{}],['ai/event-decisions','ai-event-decision',{}]
+]) {
+ test(path+' 이벤트 명령의 인증·본문 매핑',async()=>{
+  const f=fixture();const r=await f.handler(request('/v1/games/'+gid+'/'+path,{expectedVersion:4,eventInstanceId:key,...extra}));
+  assert.equal(r.status,200);const rpc=JSON.parse(f.calls[1].options.body);assert.equal(rpc.p_operation,operation);assert.equal(rpc.p_body.eventInstanceId,key);
+ });
+ test(path+' 이벤트 종류·금액·클라이언트 마감 주입 차단',async()=>{
+  const f=fixture();const r=await f.handler(request('/v1/games/'+gid+'/'+path,{expectedVersion:4,eventInstanceId:key,...extra,eventType:'GAIN_300',amount:9999,deadlineAt:'tomorrow'}));
+  assert.equal(r.status,400);assert.equal(f.calls.length,0);
+ });
+ test(path+' 잘못된 이벤트 ID 거절',async()=>{
+  const f=fixture();const r=await f.handler(request('/v1/games/'+gid+'/'+path,{expectedVersion:4,eventInstanceId:'wrong',...extra}));
+  assert.equal(r.status,400);assert.equal(f.calls.length,0);
+ });
+}

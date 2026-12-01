@@ -37,6 +37,10 @@ internal fun TerritorySeizurePopup(
     territories: List<QuizTile>,
     onSeize: (Int) -> Unit,
     onClose: () -> Unit,
+    enabled: Boolean = true,
+    returning: Boolean = false,
+    seconds: Int? = null,
+    allowClose: Boolean = true,
 ) {
     var selectedId by rememberSaveable { mutableStateOf<Int?>(null) }
     val selection = territories.firstOrNull { it.id == selectedId }
@@ -46,12 +50,13 @@ internal fun TerritorySeizurePopup(
         subtitle = "SPECIAL SEIZURE PASS NO. 704",
         stamp = "*GOLD-SEIZE-2026*",
         onClose = onClose,
-        showClose = territories.isNotEmpty(),
+        showClose = allowClose && territories.isNotEmpty(),
         stampCaption = "FINPOP AUTHENTIC STAMP // 1-USE ONLY",
     ) {
-        Text("상대 영토 강제 인수", color = Ink, fontSize = 22.sp, fontWeight = FontWeight.Black)
-        Text("황금열쇠 찬스! 상대방이 소유한 금융 거점 중 1곳을 선택하여 무료로 내 소유로 전환합니다.",
+        Text(if (returning) "내 영토 반납" else "상대 영토 강제 인수", color = Ink, fontSize = 22.sp, fontWeight = FontWeight.Black)
+        Text(if (returning) "내 금융 거점 중 1곳을 선택하여 환급 없이 반납합니다." else "황금열쇠 찬스! 상대방이 소유한 금융 거점 중 1곳을 선택하여 무료로 내 소유로 전환합니다.",
             color = Muted, fontSize = 13.sp)
+        if (seconds != null) Text("남은 시간: ${seconds}초 · 시간 초과 시 서버 자동 선택", color = Muted, fontSize = 12.sp)
         if (pages.isEmpty()) {
             Box(
                 Modifier.fillMaxWidth().heightIn(min = 110.dp)
@@ -80,7 +85,7 @@ internal fun TerritorySeizurePopup(
             ) { page ->
                 Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     pages[page].forEach { tile ->
-                        TerritoryCard(tile, tile.id == selectedId, { selectedId = tile.id }, Modifier.weight(1f))
+                        TerritoryCard(tile, tile.id == selectedId, { if (enabled) selectedId = tile.id }, Modifier.weight(1f), enabled, returning)
                     }
                     repeat(TerritoriesPerPage - pages[page].size) { Spacer(Modifier.weight(1f)) }
                 }
@@ -94,27 +99,27 @@ internal fun TerritorySeizurePopup(
                     }
                 }
             }
-            QuizButton("선택한 영토 인수하기 (TAKE OVER)", filled = true, enabled = selection != null,
+            QuizButton(if (returning) "선택한 영토 반납하기" else "선택한 영토 인수하기 (TAKE OVER)", filled = true, enabled = enabled && selection != null,
                 onClick = { selection?.let { onSeize(it.id) } })
         }
-        QuizButton(if (pages.isEmpty()) "보드판으로 복귀" else "보드판으로 복귀 (CANCEL)",
+        if (allowClose) QuizButton(if (pages.isEmpty()) "보드판으로 복귀" else "보드판으로 복귀 (CANCEL)",
             filled = false, onClick = onClose)
     }
 }
 
 @Composable
-private fun TerritoryCard(tile: QuizTile, selected: Boolean, onSelect: () -> Unit, modifier: Modifier) {
+private fun TerritoryCard(tile: QuizTile, selected: Boolean, onSelect: () -> Unit, modifier: Modifier, enabled: Boolean, returning: Boolean) {
     val accent = if (selected) Blue else Ink
     Column(
         modifier.shadow(3.dp, CardShape).background(if (selected) Color(0xFFE7EDFF) else Color.White, CardShape)
             .border(2.dp, accent, CardShape)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect)
+            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onSelect)
             .padding(horizontal = 6.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("#${tile.number}", color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            Text("AI", color = Coral, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text(if (returning) "나" else "AI", color = Coral, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         }
         Text(if (selected) "✓ 선택됨" else "ASSET DEED",
             color = if (selected) Blue else Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)

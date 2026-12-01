@@ -16,7 +16,8 @@ import kotlinx.coroutines.delay
 
 /** 팀원이 만든 보드와 티켓 팝업에 서버 상태·콜백만 연결합니다. */
 @Composable
-fun ServerGameBoardRoute(store: GameSessionStore, onExit: () -> Unit, onMessage: (String) -> Unit, onLogout: (() -> Unit)? = null) {
+fun ServerGameBoardRoute(store: GameSessionStore, onExit: () -> Unit, onMessage: (String) -> Unit, onLogout: (() -> Unit)? = null,
+    goldenKeyOverlay: (@Composable (GameGoldenKeyUiState, GameGoldenKeyActions) -> Unit)? = null) {
     val lifecycle = (LocalContext.current as? LifecycleOwner)?.lifecycle
     DisposableEffect(store, lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
@@ -32,6 +33,21 @@ fun ServerGameBoardRoute(store: GameSessionStore, onExit: () -> Unit, onMessage:
     }
     val ui by store.state.collectAsState()
     val game = ui.game
+    var goldenNow by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val goldenEvent = game?.pendingEvent
+    LaunchedEffect(goldenEvent?.eventInstanceId, goldenEvent?.deadlineAt, ui.foreground, ui.busy, ui.error, game?.status) {
+        if (goldenEvent != null && game.currentPlayerId == "P1" && game.status == "ACTIVE" && ui.foreground) {
+            while (true) {
+                goldenNow = System.currentTimeMillis()
+                val seconds = ui.goldenKeyUiState(goldenNow)?.secondsRemaining
+                if (seconds == 0) {
+                    if (!ui.busy && ui.error == null && ui.pending == null) store.timeoutGoldenEvent()
+                    break
+                }
+                delay(200)
+            }
+        }
+    }
     var collapsed by remember(game?.pendingQuiz?.attemptId ?: game?.lastQuizResult?.attemptId) { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var confirmAbandon by remember { mutableStateOf(false) }
@@ -56,7 +72,7 @@ fun ServerGameBoardRoute(store: GameSessionStore, onExit: () -> Unit, onMessage:
         }
     }
     LaunchedEffect(game?.gameId, game?.stateVersion, ui.busy, ui.error,
-        ui.acknowledgedAiResult, ui.finishAfterPurchase, ui.foreground, ui.initiativeResult) {
+        ui.acknowledgedAiResult, ui.finishAfterPurchase, ui.foreground, ui.initiativeResult, ui.acknowledgedGoldenEvent) {
         store.advance()
     }
     LaunchedEffect(ui.initiativeResult, ui.initiativeSecondsRemaining, ui.foreground, ui.busy, ui.error, game?.status) {
@@ -106,7 +122,8 @@ fun ServerGameBoardRoute(store: GameSessionStore, onExit: () -> Unit, onMessage:
             else -> null
         }
         val initiativeOpen = !ui.recovering && game.status == "ACTIVE" && (game.phase == "INITIATIVE_PENDING" || ui.initiativeResult != null)
-        val hasPopup = initiativeOpen || card != null || aiResult != null || ui.error != null || showMenu
+        val goldenState = ui.goldenKeyUiState(goldenNow)
+        val hasPopup = goldenState != null || initiativeOpen || card != null || aiResult != null || ui.error != null || showMenu
         MainGameBoardScreen(
             state = game.toFinalBoardState(ui).copy(canRollDice = game.toFinalBoardState(ui).canRollDice && !hasPopup),
             onMenuClick = { showMenu = true },
@@ -116,6 +133,12 @@ fun ServerGameBoardRoute(store: GameSessionStore, onExit: () -> Unit, onMessage:
             onPurchaseAnimationFinished = store::purchaseAnimationFinished,
             blurBoard = initiativeOpen || ((card != null || aiResult != null) && !collapsed),
             overlay = {
+                // 팀원 티켓 디자인에 서버 상태와 콜백을 전달합니다.
+                if (goldenState != null && ui.error == null && !showMenu) {
+                    val actions = GameGoldenKeyActions(store::chooseGoldenTarget, store::acknowledgeGoldenEvent)
+                    if (goldenKeyOverlay != null) goldenKeyOverlay(goldenState, actions)
+                    else ServerGoldenKeyPopup(goldenState, actions)
+                }
                 when {
                     card != null && tile != null -> TileQuizPopup(
                         tile = tile, card = card, gold = game.player("P1").gameGold,
@@ -143,7 +166,7 @@ fun ServerGameBoardRoute(store: GameSessionStore, onExit: () -> Unit, onMessage:
                 text = { Text("이번 차례는 이동하지 않고 1턴을 소비합니다.") },
                 confirmButton = { TextButton(enabled = !ui.busy, onClick = store::skipIsland) { Text("확인") } })
         }
-        if (game.phase == "TURN_REVIEW" && game.currentPlayerId == "P1" && result == null && ui.error == null && game.status == "ACTIVE") {
+        if (game.phase == "TURN_REVIEW" && game.currentPlayerId == "P1" && result == null && game.lastEventResult == null && ui.error == null && game.status == "ACTIVE") {
             AlertDialog(onDismissRequest = {}, title = { Text("이동 완료") },
                 text = { Text("도착 칸 처리를 마쳤습니다. 차례를 종료하세요.") },
                 confirmButton = { TextButton(enabled = !ui.busy, onClick = store::finishUserResult) { Text("차례 종료") } })
@@ -159,7 +182,7 @@ fun ServerGameBoardRoute(store: GameSessionStore, onExit: () -> Unit, onMessage:
     if (game?.status == "PAUSED" && !confirmAbandon && ui.error == null) {
         AlertDialog(onDismissRequest = {}, title = { Text("대결 일시정지") },
             text = { Column {
-                Text("퀴즈 남은 시간과 진행 상태를 저장했습니다. 재개하면 이어서 진행합니다.")
+                Text("퀴즈·황금열쇠 선택의 남은 시간과 진행 상태를 저장했습니다. 나중에 재개하면 이어서 진행합니다.")
                 TextButton(enabled = canControl, onClick = { confirmAbandon = true }) { Text("대결 포기") }
                 if (onLogout != null) TextButton(enabled = canControl, onClick = onLogout) { Text("로그아웃") }
                 TextButton(enabled = canControl, onClick = onExit) { Text("로그인 화면으로") }
@@ -175,7 +198,7 @@ fun ServerGameBoardRoute(store: GameSessionStore, onExit: () -> Unit, onMessage:
     if (showMenu && game?.status != "PAUSED" && !confirmAbandon) {
         AlertDialog(onDismissRequest = { showMenu = false }, title = { Text("대결 메뉴") },
             text = { Column {
-                Text("일시정지하면 퀴즈 남은 시간을 보존합니다. 포기하면 보상 없이 대결이 종료됩니다.")
+                Text("이어하려면 먼저 대결을 일시정지해 주세요. 퀴즈·황금열쇠 선택의 남은 시간이 보존됩니다. 앱만 닫으면 제한 시간은 계속 흐르며, 포기하면 보상 없이 종료됩니다.")
                 TextButton(enabled = canControl && game?.status == "ACTIVE", onClick = {
                     showMenu = false; store.pauseGame()
                 }) { Text("대결 일시정지") }
