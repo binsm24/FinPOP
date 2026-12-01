@@ -41,4 +41,13 @@ object AuthRepository {
             nonce = rawNonce
         }
     }
+
+    /** 게스트로 시작: Supabase 익명 로그인. 이미 로그인돼 있으면 그 계정을 그대로 쓴다. */
+    suspend fun signInAsGuest() {
+        val auth = SupabaseProvider.client.auth
+        auth.awaitInitialization()
+        if (auth.currentSessionOrNull() == null) {
+            auth.signInAnonymously()
+        }
+    }
 }
