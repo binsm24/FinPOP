@@ -2,6 +2,8 @@ package com.finpop.app.feature.game
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -43,6 +45,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.zIndex
 import kotlin.math.roundToInt
 import com.finpop.app.ui.component.MainAppBar
 import com.finpop.app.ui.component.MainBottomNavigationBar
@@ -60,6 +65,8 @@ private val Muted = Color(0xFF475569)
 
 /** UI adapter IDs: map core.model.PlayerId explicitly when the domain module is merged. */
 enum class GameBoardPlayerId { P1, P2 }
+
+internal const val PawnHopMillis = 260
 
 data class TilePurchaseUiEvent(
     val eventId: String,
@@ -80,12 +87,14 @@ data class GameBoardUiState(
     val canRollDice: Boolean = true,
     val diceValue: Int = 4,
     val isRolling: Boolean = false,
+    val movingPlayerId: GameBoardPlayerId? = null,
     val playerPosition: Int = 1,
     val aiPosition: Int = 4,
     val playerOwnedTiles: Set<Int> = emptySet(),
     val aiOwnedTiles: Set<Int> = emptySet(),
     val pendingPurchases: List<TilePurchaseUiEvent> = emptyList(),
     val receivedPurchaseIds: Set<String> = emptySet(),
+    val isPlayerResting: Boolean = false,
 ) {
     val isPlayerTurn: Boolean get() = currentPlayerId == GameBoardPlayerId.P1
 
@@ -232,7 +241,9 @@ internal data class QuizTile(
     val title: String,
     val icon: String,
     val price: Int,
-)
+) {
+    val toll: Int get() = price / 2
+}
 
 internal fun gameBoardDestination(position: Int, roll: Int): Int = (position + roll) % Tiles.size
 
@@ -280,6 +291,8 @@ private fun Board(state: GameBoardUiState, onRollDice: (GameBoardPlayerId) -> Un
                     Text(if (state.isRolling) "ROLLING…" else "DICE ${state.diceValue.coerceIn(1, 6)}", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
                     Text(when {
                         state.isRolling -> "주사위 굴리는 중"
+                        state.movingPlayerId != null -> if (state.isPlayerTurn) "내 말 이동 중" else "AI 말 이동 중"
+                        state.isPlayerResting -> "무인도에서 1턴 휴식"
                         state.playerTurnsRemaining <= 0 -> "게임 종료"
                         !state.isPlayerTurn -> "AI 턴 진행 중"
                         !state.canRollDice -> "이벤트 처리 중"
@@ -293,6 +306,11 @@ private fun Board(state: GameBoardUiState, onRollDice: (GameBoardPlayerId) -> Un
                     Modifier.offset(x = (tileWidth + gap) * tile.column, y = (tileHeight + gap) * tile.row).size(tileWidth, tileHeight),
                     activePurchase?.takeIf { it.tileId == tile.id }, onPurchaseAnimationFinished)
             }
+            val sameTile = state.playerPosition == state.aiPosition
+            BoardPawn(state.playerPosition, ai = false, sameTile, tileWidth, tileHeight, gap,
+                moving = state.movingPlayerId == GameBoardPlayerId.P1)
+            BoardPawn(state.aiPosition, ai = true, sameTile, tileWidth, tileHeight, gap,
+                moving = state.movingPlayerId == GameBoardPlayerId.P2)
         }
     }
 }
@@ -325,14 +343,6 @@ private fun Tile(tile: BoardTile, state: GameBoardUiState, onClick: () -> Unit, 
         if (purchase != null || (owned != null && !waiting)) {
             OwnershipStamp(purchase, owned ?: Blue, onPurchaseAnimationFinished,
                 Modifier.align(Alignment.TopStart).padding(top = 16.dp))
-        }
-        val playerHere = state.playerPosition == tile.id
-        val aiHere = state.aiPosition == tile.id
-        if (playerHere || aiHere) {
-            Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                if (playerHere) Pawn(false)
-                if (aiHere) Pawn(true)
-            }
         }
     }
 }
@@ -373,8 +383,32 @@ private fun OwnershipStamp(event: TilePurchaseUiEvent?, settledColor: Color,
 }
 
 @Composable
-private fun Pawn(ai: Boolean) {
-    Box(Modifier.size(25.dp).background(if (ai) Muted else Color(0xFFF59E0B), CircleShape)
+private fun BoardPawn(
+    position: Int, ai: Boolean, sameTile: Boolean,
+    tileWidth: Dp, tileHeight: Dp, gap: Dp, moving: Boolean,
+) {
+    val tile = Tiles.getOrNull(position) ?: return
+    val pawnSize = 25.dp
+    val spacing = if (sameTile) (if (ai) 13.5.dp else (-13.5).dp) else 0.dp
+    val x by animateDpAsState(
+        (tileWidth + gap) * tile.column + (tileWidth - pawnSize) / 2 + spacing,
+        tween(PawnHopMillis, easing = FastOutSlowInEasing), label = "Pawn X",
+    )
+    val y by animateDpAsState(
+        (tileHeight + gap) * tile.row + (tileHeight - pawnSize) / 2,
+        tween(PawnHopMillis, easing = FastOutSlowInEasing), label = "Pawn Y",
+    )
+    val lift = remember { Animatable(0f) }
+    LaunchedEffect(position, moving) {
+        lift.snapTo(0f)
+        if (moving) {
+            lift.animateTo(1f, tween(PawnHopMillis / 2))
+            lift.animateTo(0f, tween(PawnHopMillis / 2))
+        }
+    }
+    Box(Modifier.zIndex(if (moving) 2f else 1f)
+        .offset { IntOffset(x.roundToPx(), (y - 12.dp * lift.value).roundToPx()) }
+        .size(pawnSize).background(if (ai) Muted else Color(0xFFF59E0B), CircleShape)
         .border(1.5.dp, Ink, CircleShape).semantics { contentDescription = if (ai) "AI 현재 위치" else "내 현재 위치" },
         contentAlignment = Alignment.Center) {
         BoardIcon(if (ai) "robot" else "person", if (ai) Color.White else Ink, Modifier.size(17.dp))
@@ -409,7 +443,7 @@ private fun RollingDice(state: GameBoardUiState, onRollDice: (GameBoardPlayerId)
 }
 
 @Composable
-private fun DiceFace(value: Int, modifier: Modifier, dotColor: Color = Blue, background: Color = Color.Transparent) {
+internal fun DiceFace(value: Int, modifier: Modifier, dotColor: Color = Blue, background: Color = Color.Transparent) {
     val face = value.coerceIn(1, 6)
     Canvas(modifier.semantics { contentDescription = "주사위 $face" }) {
         drawRect(background)

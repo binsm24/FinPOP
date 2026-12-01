@@ -1,7 +1,10 @@
 package com.finpop.app.navigation
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.Crossfade
+
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -10,15 +13,26 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
 import com.finpop.app.feature.auth.LoginScreen
 import com.finpop.app.feature.game.MainGameBoardScreen
 import com.finpop.app.feature.game.GameBoardUiState
 import com.finpop.app.feature.game.GameBoardPlayerId
+import com.finpop.app.feature.game.PawnHopMillis
 import com.finpop.app.feature.game.TilePurchaseUiEvent
+import com.finpop.app.feature.game.TurnOrderPopup
 import com.finpop.app.feature.game.gameBoardDestination
 import com.finpop.app.feature.game.quizTile
 import com.finpop.app.feature.quiz.AiQuizResultPopup
+import com.finpop.app.feature.quiz.GoldenKeyBonus
+import com.finpop.app.feature.quiz.SpecialTileEvent
+import com.finpop.app.feature.quiz.SpecialTilePopup
+import com.finpop.app.feature.quiz.TerritorySeizurePopup
 import com.finpop.app.feature.quiz.TileQuizPopup
+import com.finpop.app.feature.quiz.specialTileEvent
+import com.finpop.app.feature.splash.SplashScreen
 import kotlinx.coroutines.delay
 import kotlin.random.Random
 import com.finpop.app.ui.component.MainTab
@@ -27,127 +41,243 @@ import com.finpop.app.ui.component.MainTab
 @Composable
 fun Navigation(
     onMessage: (String) -> Unit,
+    splashSession: Int = 0,
     // Temporary guest-game fallback until the team quiz resolver is wired in.
     resolveAiQuiz: (tileId: Int) -> Boolean = { Random.nextBoolean() },
 ) {
-    var showGameBoard by rememberSaveable { mutableStateOf(false) }
+    val navController = rememberNavController()
+    var shownSplashSession by remember { mutableIntStateOf(0) }
 
-    BackHandler(enabled = showGameBoard) { showGameBoard = false }
-
-    Crossfade(targetState = showGameBoard, label = "Login to game board") { gameBoard ->
-        if (gameBoard) {
-            var boardState by remember { mutableStateOf(GameBoardUiState()) }
-            var diceValue by rememberSaveable { mutableIntStateOf(4) }
-            var isRolling by remember { mutableStateOf(false) }
-            var dicePlayerId by rememberSaveable { mutableStateOf(GameBoardPlayerId.P1) }
-            var activeQuizTileId by remember { mutableStateOf<Int?>(null) }
-            var quizCollapsed by remember { mutableStateOf(false) }
-            var aiQuizCorrect by remember { mutableStateOf<Boolean?>(null) }
-            val activeTile = activeQuizTileId?.let(::quizTile)
-            val aiTile = aiQuizCorrect?.let { quizTile(boardState.aiPosition) }
-            val hasPopup = activeTile != null || aiTile != null
-
-            fun finishAiTurn() {
-                aiQuizCorrect = null
-                boardState = boardState.copy(currentPlayerId = GameBoardPlayerId.P1)
-            }
-
-            fun finishPlayerTurn() {
-                activeQuizTileId = null
-                quizCollapsed = false
-                if (boardState.aiTurnsRemaining > 0) {
-                    boardState = boardState.copy(currentPlayerId = GameBoardPlayerId.P2)
-                    dicePlayerId = GameBoardPlayerId.P2
-                    isRolling = true
-                }
-            }
-
-            LaunchedEffect(isRolling, dicePlayerId) {
-                if (isRolling && dicePlayerId == GameBoardPlayerId.P1) {
-                    delay(900)
-                    diceValue = Random.nextInt(1, 7)
-                    val destination = gameBoardDestination(boardState.playerPosition, diceValue)
-                    boardState = boardState.copy(
-                        playerPosition = destination,
-                        playerTurnsRemaining = boardState.playerTurnsRemaining - 1,
-                    )
-                    isRolling = false
-                    activeQuizTileId = quizTile(destination)?.id
-                    if (activeQuizTileId == null) finishPlayerTurn()
-                } else if (isRolling) {
-                    delay(900)
-                    diceValue = Random.nextInt(1, 7)
-                    val destination = gameBoardDestination(boardState.aiPosition, diceValue)
-                    val toll = if (destination in boardState.playerOwnedTiles) {
-                        (quizTile(destination)?.price ?: 0) / 2
-                    } else 0
-                    val paid = toll.coerceAtMost(boardState.aiGold)
-                    boardState = boardState.copy(
-                        aiPosition = destination,
-                        aiTurnsRemaining = boardState.aiTurnsRemaining - 1,
-                        aiGold = boardState.aiGold - paid,
-                        playerGold = boardState.playerGold + paid,
-                    )
-                    isRolling = false
-                    if (quizTile(destination) == null) finishAiTurn()
-                    else aiQuizCorrect = resolveAiQuiz(destination)
-                }
-            }
-            MainGameBoardScreen(
-                state = boardState.copy(
-                    diceValue = diceValue, isRolling = isRolling, dicePlayerId = dicePlayerId,
-                    canRollDice = !hasPopup && boardState.canRollDice,
-                ),
-                onPurchaseAnimationFinished = { eventId ->
-                    boardState = boardState.purchaseAnimationFinished(eventId)
-                },
-                onMenuClick = { if (!hasPopup) onMessage("메뉴 연결 예정") },
-                onTabSelected = { tab ->
-                    if (!hasPopup && tab != MainTab.Board) onMessage("${tab.label} 화면 연결 예정")
-                },
-                onRollDice = { playerId ->
-                    if (!isRolling && !hasPopup && boardState.isPlayerTurn &&
-                        boardState.playerTurnsRemaining > 0 && playerId == GameBoardPlayerId.P1
-                    ) {
-                        dicePlayerId = playerId
-                        isRolling = true
+    NavHost(
+        navController = navController,
+        startDestination = "splash",
+        enterTransition = { fadeIn(tween(350)) },
+        exitTransition = { fadeOut(tween(350)) },
+    ) {
+        composable("splash") { entry ->
+            SplashScreen(onEnter = {
+                if (navController.currentBackStackEntry == entry) {
+                    navController.navigate("login") {
+                        popUpTo("splash") { inclusive = true }
                     }
-                },
-                onTileClick = { onMessage("보드 칸 상세 화면 연결 예정") },
-                blurBoard = hasPopup && !quizCollapsed,
-                overlay = activeTile?.let { tile ->
-                    {
-                        val available = tile.id !in boardState.playerOwnedTiles && tile.id !in boardState.aiOwnedTiles
-                        TileQuizPopup(
-                            tile = tile,
-                            gold = boardState.playerGold,
-                            canAcquire = available,
-                            collapsed = quizCollapsed,
-                            onToggleCollapsed = { quizCollapsed = !quizCollapsed },
-                            onAcquire = {
-                                if (activeQuizTileId == tile.id && available && boardState.playerGold >= tile.price) {
-                                    boardState = boardState.copy(playerGold = boardState.playerGold - tile.price)
-                                        .withPurchase(TilePurchaseUiEvent(
-                                            "player-turn-${boardState.playerTurnsRemaining}", tile.id, GameBoardPlayerId.P1,
-                                        ))
-                                    finishPlayerTurn()
-                                }
-                            },
-                            onFinish = ::finishPlayerTurn,
-                        )
-                    }
-                } ?: aiTile?.let { tile ->
-                    val correct = aiQuizCorrect == true
-                    { AiQuizResultPopup(tile, correct, onConfirm = ::finishAiTurn) }
-                },
-            )
-        } else {
+                }
+            })
+        }
+        composable("login") {
             LoginScreen(
                 onGoogleLogin = { onMessage("Google 로그인 연결 예정") },
-                onGuestLogin = { showGameBoard = true },
+                onGuestLogin = { navController.navigate("game-board") { launchSingleTop = true } },
                 onTermsClick = { onMessage("이용약관 화면 연결 예정") },
                 onPrivacyClick = { onMessage("개인정보 처리방침 화면 연결 예정") },
             )
         }
+        composable("game-board") {
+            GameBoardDestination(onMessage, resolveAiQuiz)
+        }
     }
+
+    LaunchedEffect(splashSession) {
+        if (shownSplashSession != splashSession) {
+            shownSplashSession = splashSession
+            navController.navigate("splash") {
+                popUpTo(navController.graph.id) { inclusive = true }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GameBoardDestination(
+    onMessage: (String) -> Unit,
+    resolveAiQuiz: (tileId: Int) -> Boolean,
+) {
+    BackHandler { /* Keep the current game open on system back. */ }
+    var boardState by remember { mutableStateOf(GameBoardUiState()) }
+    var diceValue by rememberSaveable { mutableIntStateOf(4) }
+    var isRolling by remember { mutableStateOf(false) }
+    var movingPlayerId by remember { mutableStateOf<GameBoardPlayerId?>(null) }
+    var dicePlayerId by rememberSaveable { mutableStateOf(GameBoardPlayerId.P1) }
+    var activeQuizTileId by remember { mutableStateOf<Int?>(null) }
+    var quizCollapsed by remember { mutableStateOf(false) }
+    var aiQuizCorrect by remember { mutableStateOf<Boolean?>(null) }
+    var specialEvent by remember { mutableStateOf<SpecialTileEvent?>(null) }
+    var islandRestPending by remember { mutableStateOf(false) }
+    var choosingFirstTurn by remember { mutableStateOf(true) }
+    val activeTile = activeQuizTileId?.let(::quizTile)
+    val aiTile = aiQuizCorrect?.let { quizTile(boardState.aiPosition) }
+    val hasPopup = choosingFirstTurn || activeTile != null || aiTile != null || specialEvent != null
+
+    fun finishAiTurn() {
+        aiQuizCorrect = null
+        boardState = boardState.copy(currentPlayerId = GameBoardPlayerId.P1)
+    }
+
+    fun confirmAiQuiz() {
+        val tile = quizTile(boardState.aiPosition)
+        if (aiQuizCorrect == true && tile != null && boardState.aiGold >= tile.price &&
+            tile.id !in boardState.playerOwnedTiles && tile.id !in boardState.aiOwnedTiles
+        ) {
+            boardState = boardState.copy(aiGold = boardState.aiGold - tile.price)
+                .withPurchase(TilePurchaseUiEvent(
+                    "ai-turn-${boardState.aiTurnsRemaining}", tile.id, GameBoardPlayerId.P2,
+                ))
+        }
+        finishAiTurn()
+    }
+
+    fun finishPlayerTurn() {
+        activeQuizTileId = null
+        specialEvent = null
+        quizCollapsed = false
+        if (boardState.aiTurnsRemaining > 0) {
+            boardState = boardState.copy(currentPlayerId = GameBoardPlayerId.P2)
+            dicePlayerId = GameBoardPlayerId.P2
+            isRolling = true
+        }
+    }
+
+    LaunchedEffect(islandRestPending, boardState.currentPlayerId, hasPopup, isRolling) {
+        if (islandRestPending && boardState.isPlayerTurn && !hasPopup && !isRolling) {
+            delay(1100)
+            islandRestPending = false
+            if (boardState.playerTurnsRemaining > 0) {
+                boardState = boardState.copy(playerTurnsRemaining = boardState.playerTurnsRemaining - 1)
+                finishPlayerTurn()
+            }
+        }
+    }
+
+    LaunchedEffect(isRolling, dicePlayerId) {
+        if (!isRolling) return@LaunchedEffect
+        val roller = dicePlayerId
+        val playerRolling = roller == GameBoardPlayerId.P1
+        delay(900)
+        val roll = Random.nextInt(1, 7)
+        diceValue = roll
+        movingPlayerId = roller
+        repeat(roll) {
+            boardState = if (playerRolling) {
+                boardState.copy(playerPosition = gameBoardDestination(boardState.playerPosition, 1))
+            } else {
+                boardState.copy(aiPosition = gameBoardDestination(boardState.aiPosition, 1))
+            }
+            delay(PawnHopMillis.toLong() + 55)
+        }
+        delay(180)
+        movingPlayerId = null
+        isRolling = false
+        if (playerRolling) {
+            val destination = boardState.playerPosition
+            boardState = boardState.copy(
+                playerTurnsRemaining = boardState.playerTurnsRemaining - 1,
+            )
+            activeQuizTileId = quizTile(destination)?.id
+            specialEvent = specialTileEvent(destination)
+            if (specialEvent == SpecialTileEvent.Island) islandRestPending = true
+            if (activeQuizTileId == null && specialEvent == null) finishPlayerTurn()
+        } else {
+            val destination = boardState.aiPosition
+            val toll = if (destination in boardState.playerOwnedTiles) {
+                quizTile(destination)?.toll ?: 0
+            } else 0
+            val paid = toll.coerceAtMost(boardState.aiGold)
+            boardState = boardState.copy(
+                aiTurnsRemaining = boardState.aiTurnsRemaining - 1,
+                aiGold = boardState.aiGold - paid,
+                playerGold = boardState.playerGold + paid,
+            )
+            if (quizTile(destination) == null) finishAiTurn()
+            else aiQuizCorrect = resolveAiQuiz(destination)
+        }
+    }
+    MainGameBoardScreen(
+        state = boardState.copy(
+            diceValue = diceValue, isRolling = isRolling && movingPlayerId == null, dicePlayerId = dicePlayerId,
+            movingPlayerId = movingPlayerId,
+            canRollDice = !hasPopup && !isRolling && !islandRestPending && boardState.canRollDice,
+            isPlayerResting = islandRestPending && boardState.isPlayerTurn && !hasPopup,
+        ),
+        onPurchaseAnimationFinished = { eventId ->
+            boardState = boardState.purchaseAnimationFinished(eventId)
+        },
+        onMenuClick = { if (!hasPopup) onMessage("메뉴 연결 예정") },
+        onTabSelected = { tab ->
+            if (!hasPopup && tab != MainTab.Board) onMessage("${tab.label} 화면 연결 예정")
+        },
+        onRollDice = { playerId ->
+            if (!isRolling && !hasPopup && !islandRestPending && boardState.isPlayerTurn &&
+                boardState.playerTurnsRemaining > 0 && playerId == GameBoardPlayerId.P1
+            ) {
+                dicePlayerId = playerId
+                isRolling = true
+            }
+        },
+        onTileClick = { onMessage("보드 칸 상세 화면 연결 예정") },
+        blurBoard = hasPopup && !quizCollapsed,
+        overlay = if (choosingFirstTurn) {
+            {
+                TurnOrderPopup { firstPlayer ->
+                    if (choosingFirstTurn) {
+                        choosingFirstTurn = false
+                        boardState = boardState.copy(currentPlayerId = firstPlayer)
+                        dicePlayerId = firstPlayer
+                        isRolling = firstPlayer == GameBoardPlayerId.P2
+                    }
+                }
+            }
+        } else activeTile?.let { tile ->
+            {
+                val available = tile.id !in boardState.playerOwnedTiles && tile.id !in boardState.aiOwnedTiles
+                TileQuizPopup(
+                    tile = tile,
+                    gold = boardState.playerGold,
+                    canAcquire = available,
+                    collapsed = quizCollapsed,
+                    onToggleCollapsed = { quizCollapsed = !quizCollapsed },
+                    onAcquire = {
+                        if (activeQuizTileId == tile.id && available && boardState.playerGold >= tile.price) {
+                            boardState = boardState.copy(playerGold = boardState.playerGold - tile.price)
+                                .withPurchase(TilePurchaseUiEvent(
+                                    "player-turn-${boardState.playerTurnsRemaining}", tile.id, GameBoardPlayerId.P1,
+                                ))
+                            finishPlayerTurn()
+                        }
+                    },
+                    onFinish = ::finishPlayerTurn,
+                )
+            }
+        } ?: aiTile?.let { tile ->
+            { AiQuizResultPopup(tile, aiQuizCorrect == true, onConfirm = ::confirmAiQuiz) }
+        } ?: specialEvent?.let { event ->
+            {
+                if (event == SpecialTileEvent.TerritorySeizure) {
+                    TerritorySeizurePopup(
+                        territories = boardState.aiOwnedTiles.sorted().mapNotNull(::quizTile),
+                        onSeize = { tileId ->
+                            if (specialEvent == event && tileId in boardState.aiOwnedTiles) {
+                                boardState = boardState.withPurchase(TilePurchaseUiEvent(
+                                    "seizure-turn-${boardState.playerTurnsRemaining}", tileId, GameBoardPlayerId.P1,
+                                ))
+                                finishPlayerTurn()
+                            }
+                        },
+                        onClose = { if (specialEvent == event) finishPlayerTurn() },
+                    )
+                } else {
+                    SpecialTilePopup(
+                        event = event,
+                        onConfirm = {
+                            if (specialEvent == event) {
+                                if (event == SpecialTileEvent.GoldenKey) {
+                                    boardState = boardState.copy(playerGold = boardState.playerGold + GoldenKeyBonus)
+                                }
+                                finishPlayerTurn()
+                            }
+                        },
+                        onClose = { if (specialEvent == event) finishPlayerTurn() },
+                    )
+                }
+            }
+        },
+    )
 }
