@@ -1,0 +1,146 @@
+package com.finpop.app.feature.quiz
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.finpop.app.feature.game.QuizTile
+import com.finpop.app.feature.game.quizTile
+
+private val Blue = Color(0xFF1D4ED8)
+private val Ink = Color(0xFF0F172A)
+private val Muted = Color(0xFF475569)
+private val Coral = Color(0xFFB91C1C)
+private val Line = Color(0xFFD8E1ED)
+private val CardShape = RoundedCornerShape(5.dp)
+private const val TerritoriesPerPage = 3
+
+@Composable
+internal fun TerritorySeizurePopup(
+    territories: List<QuizTile>,
+    onSeize: (Int) -> Unit,
+    onClose: () -> Unit,
+) {
+    var selectedId by rememberSaveable { mutableStateOf<Int?>(null) }
+    val selection = territories.firstOrNull { it.id == selectedId }
+    val pages = territories.chunked(TerritoriesPerPage)
+    EventTicket(
+        title = "황금열쇠",
+        subtitle = "SPECIAL SEIZURE PASS NO. 704",
+        stamp = "*GOLD-SEIZE-2026*",
+        onClose = onClose,
+        showClose = territories.isNotEmpty(),
+        stampCaption = "FINPOP AUTHENTIC STAMP // 1-USE ONLY",
+    ) {
+        Text("상대 영토 강제 인수", color = Ink, fontSize = 22.sp, fontWeight = FontWeight.Black)
+        Text("황금열쇠 찬스! 상대방이 소유한 금융 거점 중 1곳을 선택하여 무료로 내 소유로 전환합니다.",
+            color = Muted, fontSize = 13.sp)
+        if (pages.isEmpty()) {
+            Box(
+                Modifier.fillMaxWidth().heightIn(min = 110.dp)
+                    .background(Color(0xFFF0F1FE), CardShape).border(1.dp, Line, CardShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("영토 없음", color = Muted, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            }
+        } else {
+            val pager = rememberPagerState { pages.size }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("인수 가능한 거점 (SELECT 1)", color = Ink, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                if (pages.size > 1) {
+                    Text("↔ ${pager.currentPage + 1} / ${pages.size}", color = Blue, fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold)
+                }
+            }
+            HorizontalPager(
+                state = pager,
+                modifier = Modifier.fillMaxWidth().selectableGroup(),
+                userScrollEnabled = pages.size > 1,
+            ) { page ->
+                Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    pages[page].forEach { tile ->
+                        TerritoryCard(tile, tile.id == selectedId, { selectedId = tile.id }, Modifier.weight(1f))
+                    }
+                    repeat(TerritoriesPerPage - pages[page].size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+            if (pages.size > 1) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)) {
+                    repeat(pages.size) { index ->
+                        val current = index == pager.currentPage
+                        Box(Modifier.width(if (current) 14.dp else 6.dp).height(6.dp)
+                            .background(if (current) Blue else Line, CircleShape))
+                    }
+                }
+            }
+            QuizButton("선택한 영토 인수하기 (TAKE OVER)", filled = true, enabled = selection != null,
+                onClick = { selection?.let { onSeize(it.id) } })
+        }
+        QuizButton(if (pages.isEmpty()) "보드판으로 복귀" else "보드판으로 복귀 (CANCEL)",
+            filled = false, onClick = onClose)
+    }
+}
+
+@Composable
+private fun TerritoryCard(tile: QuizTile, selected: Boolean, onSelect: () -> Unit, modifier: Modifier) {
+    val accent = if (selected) Blue else Ink
+    Column(
+        modifier.shadow(3.dp, CardShape).background(if (selected) Color(0xFFE7EDFF) else Color.White, CardShape)
+            .border(2.dp, accent, CardShape)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect)
+            .padding(horizontal = 6.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("#${tile.number}", color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text("AI", color = Coral, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        }
+        Text(if (selected) "✓ 선택됨" else "ASSET DEED",
+            color = if (selected) Blue else Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+        Text(tile.title, color = accent, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
+        TerritoryAmount("통행료", tile.toll, Coral)
+        TerritoryAmount("매입가", tile.price, Ink)
+    }
+}
+
+@Composable
+private fun TerritoryAmount(label: String, amount: Int, color: Color) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, color = Muted, fontSize = 10.sp)
+        Text("${amount}G", color = color, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Preview(name = "황금열쇠 영토 인수", showBackground = true, widthDp = 390, heightDp = 850)
+@Composable
+private fun TerritorySeizurePreview() {
+    TerritorySeizurePopup(listOf(4, 5, 6, 9).mapNotNull(::quizTile), onSeize = {}, onClose = {})
+}
+
+@Preview(name = "황금열쇠 영토 없음", showBackground = true, widthDp = 390, heightDp = 850)
+@Composable
+private fun NoTerritoriesPreview() {
+    TerritorySeizurePopup(emptyList(), onSeize = {}, onClose = {})
+}
