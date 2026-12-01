@@ -14,6 +14,7 @@ data class GameRecoveryRecord(
     val acknowledgedAiResult: String? = null,
     val presentedPurchaseEvents: List<String> = emptyList(),
     val finishTurnId: String? = null,
+    val initiativeResult: ServerInitiativeResult? = null,
 )
 
 interface GameRecoveryJournal {

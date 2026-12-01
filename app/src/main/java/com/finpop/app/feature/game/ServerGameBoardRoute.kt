@@ -56,8 +56,14 @@ fun ServerGameBoardRoute(store: GameSessionStore, onExit: () -> Unit, onMessage:
         }
     }
     LaunchedEffect(game?.gameId, game?.stateVersion, ui.busy, ui.error,
-        ui.acknowledgedAiResult, ui.finishAfterPurchase, ui.foreground) {
+        ui.acknowledgedAiResult, ui.finishAfterPurchase, ui.foreground, ui.initiativeResult) {
         store.advance()
+    }
+    LaunchedEffect(ui.initiativeResult, ui.initiativeSecondsRemaining, ui.foreground, ui.busy, ui.error, game?.status) {
+        if (ui.initiativeResult != null && ui.foreground && !ui.busy && ui.error == null && game?.status == "ACTIVE") {
+            delay(1000)
+            store.tickInitiative()
+        }
     }
     BackHandler { showMenu = true }
     if (game == null) {
@@ -99,7 +105,8 @@ fun ServerGameBoardRoute(store: GameSessionStore, onExit: () -> Unit, onMessage:
                 settlementText = "서버 판정과 정산 결과를 잔액에 반영했습니다. 확인 후 차례를 마칩니다.")
             else -> null
         }
-        val hasPopup = card != null || aiResult != null || ui.error != null || showMenu
+        val initiativeOpen = !ui.recovering && game.status == "ACTIVE" && (game.phase == "INITIATIVE_PENDING" || ui.initiativeResult != null)
+        val hasPopup = initiativeOpen || card != null || aiResult != null || ui.error != null || showMenu
         MainGameBoardScreen(
             state = game.toFinalBoardState(ui).copy(canRollDice = game.toFinalBoardState(ui).canRollDice && !hasPopup),
             onMenuClick = { showMenu = true },
@@ -107,7 +114,7 @@ fun ServerGameBoardRoute(store: GameSessionStore, onExit: () -> Unit, onMessage:
             onRollDice = { store.roll() },
             onTileClick = { if (!hasPopup) onMessage("칸 상세 화면은 연결 준비 중입니다.") },
             onPurchaseAnimationFinished = store::purchaseAnimationFinished,
-            blurBoard = (card != null || aiResult != null) && !collapsed,
+            blurBoard = initiativeOpen || ((card != null || aiResult != null) && !collapsed),
             overlay = {
                 when {
                     card != null && tile != null -> TileQuizPopup(
@@ -126,10 +133,9 @@ fun ServerGameBoardRoute(store: GameSessionStore, onExit: () -> Unit, onMessage:
                 }
             },
         )
-        if (game.phase == "INITIATIVE_PENDING" && ui.error == null && game.status == "ACTIVE") {
-            AlertDialog(onDismissRequest = {}, title = { Text("AI 대결 준비") },
-                text = { Text("양쪽 700G·7턴으로 시작합니다. 주사위로 선공을 결정하세요.") },
-                confirmButton = { TextButton(enabled = !ui.busy, onClick = store::initiative) { Text("선공 결정") } })
+        if (initiativeOpen && ui.error == null) {
+            GameInitiativePopup(result = ui.initiativeResult, seconds = ui.initiativeSecondsRemaining,
+                enabled = !ui.busy && ui.foreground && ui.pending == null, onStart = store::enterBoard)
         }
         if (game.phase == "TURN_READY" && game.currentPlayerId == "P1" &&
             game.player("P1").islandWaitTurns > 0 && ui.error == null && game.status == "ACTIVE") {

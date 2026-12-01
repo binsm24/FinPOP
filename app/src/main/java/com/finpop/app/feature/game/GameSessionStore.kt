@@ -22,6 +22,8 @@ data class GameSessionUi(
     val clockOffsetMillis: Long = 0,
     val acknowledgedAiResult: String? = null,
     val finishAfterPurchase: Boolean = false,
+    val initiativeResult: ServerInitiativeResult? = null,
+    val initiativeSecondsRemaining: Int = 5,
     val purchaseEvents: List<ServerPurchaseEvent> = emptyList(),
 )
 
@@ -120,6 +122,7 @@ class GameSessionStore(
                 val replay = recovery && command.operation != GameOperation.GET &&
                     (record.pending != null || !discover)
                 val moving = !recovery && command.operation in setOf(GameOperation.ROLL, GameOperation.AI_ROLL)
+                val deciding = !recovery && command.operation == GameOperation.INITIATIVE
                 val actor = if (command.operation == GameOperation.AI_ROLL) "P2" else "P1"
                 if (command.operation != GameOperation.GET) {
                     // 서버 호출 전 디스크에 기록합니다. 응답 직후 종료돼도 동일한 요청 키로 복구합니다.
@@ -143,7 +146,8 @@ class GameSessionStore(
                 val finishedTurn = if (command.finishAfterPurchase) reply.game.currentTurnId else record.finishTurnId
                 if (replay && command.operation != GameOperation.GET) {
                     // 중복 요청 응답은 과거 스냅샷일 수 있으므로 최신 조회 전에는 화면·AI에 전달하지 않습니다.
-                    save(record.copy(gameId = reply.game.gameId, pending = null, finishTurnId = finishedTurn))
+                    save(record.copy(gameId = reply.game.gameId, pending = null, finishTurnId = finishedTurn,
+                        initiativeResult = reply.initiativeResult ?: record.initiativeResult))
                     command = GameCommand(GameOperation.GET, reply.game.gameId)
                     mutable.value = state.value.copy(pending = null)
                     reply = api.execute(command)
@@ -159,13 +163,17 @@ class GameSessionStore(
                 val offset = reply.serverTime?.let {
                     runCatching { Instant.parse(it).toEpochMilli() - System.currentTimeMillis() }.getOrNull()
                 } ?: old.clockOffsetMillis
+                val initiative = (reply.initiativeResult ?: record.initiativeResult.takeIf { sameGame })
+                    ?.takeIf { it.belongsTo(reply.game) }
                 val next = GameRecoveryRecord(gameId = reply.game.gameId,
+                    initiativeResult = initiative,
                     acknowledgedAiResult = record.acknowledgedAiResult.takeIf { sameGame },
                     presentedPurchaseEvents = ((if (sameGame) record.presentedPurchaseEvents else emptyList()) +
                         listOfNotNull(event?.eventId)).takeLast(64),
                     finishTurnId = finishedTurn?.takeIf { it == reply.game.currentTurnId && reply.game.currentPlayerId == "P1" })
                 save(next)
-                if (moving && state.value.foreground) pause((900 - (System.currentTimeMillis() - started)).coerceAtLeast(0))
+                if ((moving || deciding) && state.value.foreground)
+                    pause(((if (deciding) 1200 else 900) - (System.currentTimeMillis() - started)).coerceAtLeast(0))
                 ensureActive()
                 if (epoch != generation) return@launch
                 val animate = moving && state.value.foreground
@@ -173,6 +181,8 @@ class GameSessionStore(
                     dice = reply.diceValue ?: old.dice, animatedPosition = if (animate) old.game?.player(actor)?.position else null,
                     clockOffsetMillis = offset, acknowledgedAiResult = next.acknowledgedAiResult,
                     finishAfterPurchase = next.finishTurnId != null,
+                    initiativeResult = initiative,
+                    initiativeSecondsRemaining = if (old.initiativeResult == initiative) old.initiativeSecondsRemaining else 5,
                     purchaseEvents = if (!sameGame || recovery || !state.value.foreground) emptyList()
                         else old.purchaseEvents + listOfNotNull(event))
                 if (animate) for (position in reply.movementPath) {
@@ -222,6 +232,7 @@ class GameSessionStore(
         val current = state.value
         val game = current.game ?: return
         if (current.busy || current.pending != null || current.error != null || !current.foreground) return
+        if (current.initiativeResult != null && operation !in setOf(GameOperation.PAUSE, GameOperation.RESUME, GameOperation.ABANDON)) return
         val allowed = when (operation) {
             GameOperation.PAUSE -> game.status == "ACTIVE"
             GameOperation.RESUME -> game.status == "PAUSED"
@@ -249,6 +260,39 @@ class GameSessionStore(
     fun refresh() {
         if (state.value.pending != null || state.value.busy) return
         state.value.game?.let { perform(GameCommand(GameOperation.GET, it.gameId), recovery = true) }
+    }
+
+    /** 카운트는 보이는 동안만 진행합니다. 클릭과 타이머가 겹쳐도 기록을 한 번만 확정합니다. */
+    fun tickInitiative() {
+        val current = state.value
+        if (current.initiativeResult == null || current.busy || current.pending != null ||
+            current.error != null || !current.foreground || current.game?.status != "ACTIVE") return
+        val remaining = (current.initiativeSecondsRemaining - 1).coerceAtLeast(0)
+        mutable.value = current.copy(initiativeSecondsRemaining = remaining)
+        if (remaining == 0) enterBoard()
+    }
+
+    fun enterBoard() {
+        val current = state.value
+        if (current.initiativeResult == null || current.busy || current.pending != null ||
+            current.error != null || !current.foreground || current.game?.status != "ACTIVE") return
+        val epoch = generation
+        val user = owner
+        mutable.value = current.copy(busy = true)
+        activeJob = scope.launch {
+            try {
+                val next = record.copy(initiativeResult = null)
+                user?.let { journal.write(it, next) }
+                ensureActive()
+                if (epoch == generation) {
+                    record = next
+                    mutable.value = state.value.copy(initiativeResult = null)
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) {
+                if (epoch == generation) mutable.value = state.value.copy(error = "게임 시작 기록을 저장하지 못했습니다. 다시 시도해 주세요.")
+            } finally { finishRequest(epoch) }
+        }
     }
 
     fun pauseGame() = action(GameOperation.PAUSE)
@@ -341,6 +385,8 @@ class GameSessionStore(
         val current = state.value
         val game = current.game ?: return
         if (current.busy || current.pending != null || current.error != null || !current.foreground || game.status != "ACTIVE") return
+        if (game.phase == "INITIATIVE_PENDING") { initiative(); return }
+        if (current.initiativeResult != null) return
         if (game.currentPlayerId == "P1") {
             if (game.phase == "TURN_REVIEW" && current.finishAfterPurchase) finishUserResult()
             return

@@ -65,12 +65,15 @@ internal fun TurnOrderPopup(onStart: (GameBoardPlayerId) -> Unit) {
 }
 
 @Composable
-private fun TurnOrderTicket(
+internal fun TurnOrderTicket(
     playerDie: Int,
     aiDie: Int,
     rolling: Boolean,
     winner: GameBoardPlayerId?,
     tied: Boolean,
+    enabled: Boolean = true,
+    seconds: Int? = null,
+    rerolls: Int = 0,
     onStart: () -> Unit,
 ) {
     val title = when (winner) {
@@ -115,9 +118,11 @@ private fun TurnOrderTicket(
                     color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
                 TurnOrderCard("AI 뱅커", aiDie, Red, rolling, winner?.let { it == GameBoardPlayerId.P2 }, Modifier.weight(1f))
             }
+            if (winner != null && rerolls > 0) Text("동률로 ${rerolls}회 다시 굴렸습니다.", color = Muted, fontSize = 12.sp)
+            if (winner != null && seconds != null) Text("${seconds}초 후 자동으로 시작합니다.", color = Muted, fontSize = 12.sp)
             Button(
                 onClick = onStart,
-                enabled = winner != null,
+                enabled = winner != null && enabled,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 shape = RoundedCornerShape(8.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Blue),

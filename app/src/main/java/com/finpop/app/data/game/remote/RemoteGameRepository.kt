@@ -97,8 +97,23 @@ class RemoteGameRepository(
         try {
             val data = envelope.getValue("data").jsonObject
             val snapshot = data["game"] as? JsonObject ?: data
+            val game = json.decodeFromJsonElement<ServerGame>(snapshot)
+            val initiative = if (command.operation == GameOperation.INITIATIVE) {
+                val rolls = json.decodeFromJsonElement<List<ServerInitiativeRoll>>(data.getValue("rolls"))
+                val first = data.getValue("firstPlayerId").jsonPrimitive.content
+                require(rolls.isNotEmpty() && rolls.size <= 1000)
+                require(rolls.all { it.playerDice in 1..6 && it.aiDice in 1..6 })
+                require(rolls.dropLast(1).all { it.playerDice == it.aiDice })
+                val last = rolls.last()
+                require(last.playerDice != last.aiDice)
+                require(first == if (last.playerDice > last.aiDice) "P1" else "P2")
+                ServerInitiativeResult(game.gameId, requireNotNull(game.currentTurnId), rolls, first).also {
+                    require(it.belongsTo(game))
+                }
+            } else null
             return ServerGameReply(
-                game = json.decodeFromJsonElement<ServerGame>(snapshot),
+                game = game,
+                initiativeResult = initiative,
                 diceValue = data["diceValue"]?.jsonPrimitive?.intOrNull,
                 movementPath = data["movementPath"]?.let { json.decodeFromJsonElement<List<Int>>(it) } ?: emptyList(),
                 purchaseEvent = (data["purchaseEvent"] as? JsonObject)?.let { json.decodeFromJsonElement<ServerPurchaseEvent>(it) },
