@@ -174,7 +174,21 @@ fun Navigation(
                         }
                     }
                 },
-                onGuestLogin = { showGameBoard = true },
+                onGuestLogin = {
+                    scope.launch {
+                        loadingAction = LoginAction.Guest
+                        errorMessage = null
+                        try {
+                            AuthRepository.signInAsGuest()
+                            onMessage("게스트로 시작합니다")
+                            showGameBoard = true // 게스트 로그인 성공 → 메인 보드로 이동
+                        } catch (e: Exception) {
+                            errorMessage = "게스트 입장에 실패했어요: ${e.message}"
+                        } finally {
+                            loadingAction = null
+                        }
+                    }
+                },
                 onTermsClick = { onMessage("이용약관 화면 연결 예정") },
                 onPrivacyClick = { onMessage("개인정보 처리방침 화면 연결 예정") },
                 loadingAction = loadingAction,
