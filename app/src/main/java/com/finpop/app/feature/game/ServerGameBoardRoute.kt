@@ -118,6 +118,7 @@ fun ServerGameBoardRoute(store: GameSessionStore, onExit: () -> Unit, onMessage:
                 explanation = userResult.explanation, timedOut = userResult.resolution == "TIMEOUT",
                 purchaseAvailable = game.phase == "PURCHASE_PENDING",
                 purchasePrice = game.pendingPurchase?.price,
+                abilityText = abilityRewardText(userResult.abilityEvents),
                 settlementText = "서버 판정과 정산 결과를 잔액에 반영했습니다. 확인 후 차례를 마칩니다.")
             else -> null
         }
@@ -133,9 +134,11 @@ fun ServerGameBoardRoute(store: GameSessionStore, onExit: () -> Unit, onMessage:
             onPurchaseAnimationFinished = store::purchaseAnimationFinished,
             blurBoard = initiativeOpen || ((card != null || aiResult != null) && !collapsed),
             overlay = {
-                // 팝업 완성 후 슬롯에 팀원 컴포넌트를 전달합니다. 임시 화면은 만들지 않습니다.
-                if (goldenState != null && goldenKeyOverlay != null) {
-                    goldenKeyOverlay(goldenState, GameGoldenKeyActions(store::chooseGoldenTarget, store::acknowledgeGoldenEvent))
+                // 팀원 팝업을 전달하면 임시 팝업 대신 표시합니다.
+                if (goldenState != null && ui.error == null && !showMenu) {
+                    val actions = GameGoldenKeyActions(store::chooseGoldenTarget, store::acknowledgeGoldenEvent)
+                    if (goldenKeyOverlay != null) goldenKeyOverlay(goldenState, actions)
+                    else TemporaryGoldenKeyPopup(goldenState, actions)
                 }
                 when {
                     card != null && tile != null -> TileQuizPopup(

@@ -13,6 +13,8 @@ data class ServerGame(
     val abandonedAt: String? = null,
     val remainingQuizMs: Int? = null,
     val quizStage: Int = 1,
+    val abilityRulesVersion: String? = null,
+    val abilityEvents: List<ServerAbilityReward> = emptyList(),
     val currentPlayerId: String? = null,
     val currentTurnId: String? = null,
     val players: List<ServerPlayer>,
@@ -33,6 +35,9 @@ data class ServerPlayer(
     val remainingTurns: Int,
     val position: Int,
     val islandWaitTurns: Int = 0,
+    val characterId: String = "CHEESE",
+    val characterLevel: Int = 1,
+    val abilityState: ServerAbilityState = ServerAbilityState(),
 )
 
 @Serializable
@@ -62,6 +67,8 @@ data class ServerQuizResult(
     val correctChoiceId: Int,
     val selectedChoiceId: Int? = null,
     val explanation: String,
+    val payment: ServerVisitPayment? = null,
+    val abilityEvents: List<ServerAbilityReward> = emptyList(),
 )
 
 @Serializable
@@ -125,3 +132,15 @@ enum class GameOperation(val suffix: String) {
     AI_ROLL("/ai/rolls"), AI_ANSWER("/ai/quiz-answers"), AI_PURCHASE("/ai/purchases"),
     AI_COMPLETE("/ai/turn-completions"), AI_SKIP_ISLAND("/ai/island-skips"),
 }
+
+@Serializable
+data class ServerAbilityState(val triggerCount: Int = 0)
+
+@Serializable
+data class ServerVisitPayment(val fromPlayerId: String, val toPlayerId: String, val amount: Int)
+
+@Serializable
+data class ServerAbilityReward(
+    val eventId: String, val playerId: String, val characterId: String, val characterLevel: Int,
+    val abilityId: String, val triggerKind: String, val triggerId: String, val amount: Int,
+)

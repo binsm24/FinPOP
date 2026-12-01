@@ -37,3 +37,15 @@ internal fun ServerGame.toFinalBoardState(ui: GameSessionUi): GameBoardUiState {
         },
     )
 }
+
+/** 잔액은 서버 상태를 사용하고 지급 문구만 구성합니다. */
+internal fun abilityRewardText(events: List<com.finpop.app.data.game.remote.ServerAbilityReward>): String? =
+    events.takeIf { it.isNotEmpty() }?.joinToString("\n") { event ->
+        val name = when (event.abilityId) {
+            "GOLDEN_POP" -> "치즈 이동 보너스"
+            "SWEET_CORRECT" -> "카라멜 정답 보너스"
+            "LAYERED_SAFETY" -> "어니언 방문 금액 보전"
+            else -> "능력 보너스"
+        }
+        name + " +" + event.amount + "G"
+    }
