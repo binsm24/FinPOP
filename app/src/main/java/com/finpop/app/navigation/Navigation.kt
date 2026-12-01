@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
@@ -131,7 +132,8 @@ fun Navigation(
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) { entryError = "사용자 정보를 불러오지 못했습니다. 다시 시도해 주세요." }
             }
-            if (ready) ServerGameBoardRoute(gameStore, onExit = {
+            val gameUi by gameStore.state.collectAsState()
+            if (ready && gameUi.boundUserId != null) ServerGameBoardRoute(gameStore, onExit = {
                 navController.navigate("login") {
                     popUpTo(navController.graph.id) { inclusive = true }
                     launchSingleTop = true
