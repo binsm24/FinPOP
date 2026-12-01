@@ -7,15 +7,21 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.finpop.app.data.auth.AuthRepository
+import com.finpop.app.data.user.UserRepository
+import com.finpop.app.feature.auth.LoginAction
 import com.finpop.app.feature.auth.LoginScreen
 import com.finpop.app.feature.game.MainGameBoardScreen
 import com.finpop.app.feature.game.GameBoardUiState
@@ -33,11 +39,12 @@ import com.finpop.app.feature.quiz.TerritorySeizurePopup
 import com.finpop.app.feature.quiz.TileQuizPopup
 import com.finpop.app.feature.quiz.specialTileEvent
 import com.finpop.app.feature.splash.SplashScreen
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlin.random.Random
 import com.finpop.app.ui.component.MainTab
 
-/** Local guest entry only; server authentication is connected separately. */
+/** App navigation and local board gameplay. */
 @Composable
 fun Navigation(
     onMessage: (String) -> Unit,
@@ -64,11 +71,36 @@ fun Navigation(
             })
         }
         composable("login") {
+            // 로그인 진행 상태 (로딩 중인 버튼, 에러 메시지)
+            val context = LocalContext.current
+            val scope = rememberCoroutineScope()
+            var loadingAction by remember { mutableStateOf<LoginAction?>(null) }
+            var errorMessage by remember { mutableStateOf<String?>(null) }
+
             LoginScreen(
-                onGoogleLogin = { onMessage("Google 로그인 연결 예정") },
+                onGoogleLogin = {
+                    scope.launch {
+                        loadingAction = LoginAction.Google
+                        errorMessage = null
+                        try {
+                            AuthRepository.signInWithGoogle(context)
+                            val me = UserRepository.getMyProfile()
+                            onMessage("${me.nickname}님 환영해요! (Lv.${me.userLevel})")
+                            navController.navigate("game-board") { launchSingleTop = true }
+                        } catch (e: GetCredentialCancellationException) {
+                            // 사용자가 계정 선택 창을 닫음 → 아무것도 안 함
+                        } catch (e: Exception) {
+                            errorMessage = "로그인에 실패했어요: ${e.message}"
+                        } finally {
+                            loadingAction = null
+                        }
+                    }
+                },
                 onGuestLogin = { navController.navigate("game-board") { launchSingleTop = true } },
                 onTermsClick = { onMessage("이용약관 화면 연결 예정") },
                 onPrivacyClick = { onMessage("개인정보 처리방침 화면 연결 예정") },
+                loadingAction = loadingAction,
+                errorMessage = errorMessage,
             )
         }
         composable("game-board") {

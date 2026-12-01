@@ -293,7 +293,7 @@ private fun Board(state: GameBoardUiState, onRollDice: (GameBoardPlayerId) -> Un
                         state.isRolling -> "주사위 굴리는 중"
                         state.movingPlayerId != null -> if (state.isPlayerTurn) "내 말 이동 중" else "AI 말 이동 중"
                         state.isPlayerResting -> "무인도에서 1턴 휴식"
-                        state.playerTurnsRemaining <= 0 -> "게임 종료"
+                        state.playerTurnsRemaining <= 0 && state.aiTurnsRemaining <= 0 -> "게임 종료"
                         !state.isPlayerTurn -> "AI 턴 진행 중"
                         !state.canRollDice -> "이벤트 처리 중"
                         else -> "주사위를 눌러 굴려보세요"
