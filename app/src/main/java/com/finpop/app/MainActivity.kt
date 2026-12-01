@@ -12,6 +12,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
 import com.finpop.app.navigation.Navigation
+import androidx.lifecycle.ViewModelProvider
+import com.finpop.app.feature.game.GameSessionViewModel
 
 class MainActivity : ComponentActivity() {
     private var splashSession by mutableIntStateOf(0)
@@ -24,6 +26,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val gameModel = ViewModelProvider(this)[GameSessionViewModel::class.java]
         setContent {
             MaterialTheme(
                 colorScheme = lightColorScheme(
@@ -34,7 +37,7 @@ class MainActivity : ComponentActivity() {
                     onSurface = Color(0xFF0F172A),
                 ),
             ) {
-                Navigation(onMessage = ::showMessage, splashSession = splashSession)
+                Navigation(onMessage = ::showMessage, gameStore = gameModel.store, splashSession = splashSession)
             }
         }
     }
