@@ -255,7 +255,7 @@ internal fun TileQuizPopup(
 }
 
 @Composable
-private fun QuizTicket(title: String, collapsed: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+internal fun QuizTicket(title: String, collapsed: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(8.dp)
     Box(
         Modifier.fillMaxSize().background(if (collapsed) Color.Transparent else Ink.copy(alpha = 0.58f))
@@ -409,7 +409,7 @@ private fun TicketText(text: String, color: Color = Muted) {
 }
 
 @Composable
-private fun Barcode(modifier: Modifier) {
+internal fun Barcode(modifier: Modifier) {
     Canvas(modifier) {
         val widths = listOf(2, 1, 3, 1, 2, 4, 1, 2, 3, 1, 2, 1, 4, 2, 1, 3, 2)
         val unit = size.width / (widths.sum() + widths.lastIndex)
@@ -439,11 +439,164 @@ private fun AnswerRow(choice: ServerChoice, selected: Boolean, onSelect: (() -> 
 }
 
 @Composable
-private fun QuizButton(text: String, filled: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
-    val background = if (filled && enabled) Blue else Tint
+internal fun QuizButton(
+    text: String, filled: Boolean, enabled: Boolean = true, accent: Color = Blue, onClick: () -> Unit,
+) {
+    val background = if (filled && enabled) accent else Tint
     Text(text, Modifier.fillMaxWidth().clip(Corners).background(background)
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
         .padding(horizontal = 8.dp, vertical = if (filled) 13.dp else 10.dp),
         color = if (filled && enabled) Color.White else Muted,
         fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, fontSize = if (filled) 17.sp else 13.sp)
+}
+
+internal enum class SpecialTileEvent { GoldenKey, TerritorySeizure, Island }
+
+internal const val GoldenKeyBonus = 350
+
+internal fun specialTileEvent(tileId: Int): SpecialTileEvent? = when (tileId) {
+    3 -> SpecialTileEvent.GoldenKey
+    10 -> SpecialTileEvent.TerritorySeizure
+    0 -> SpecialTileEvent.Island
+    else -> null
+}
+
+@Composable
+internal fun SpecialTilePopup(event: SpecialTileEvent, onConfirm: () -> Unit, onClose: () -> Unit) {
+    val key = event == SpecialTileEvent.GoldenKey
+    val title = if (key) "황금열쇠" else "무인도"
+    val accent = if (key) Blue else Green
+    EventTicket(
+        title = title,
+        subtitle = if (key) "SPECIAL MARKET PASS NO. 704" else "ISLAND TICKET NO. 01",
+        stamp = if (key) "*GOLD-KEY-2026*" else "*ISLAND-REST-2026*",
+        headerColor = if (key) Color(0xFF0633A3) else Color(0xFF079669),
+        icon = if (key) "key" else "island",
+        iconBackground = if (key) Gold else Color.White,
+        iconColor = if (key) Ink else Green,
+        onClose = onClose,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().background(Color(0xFFF0F1FE), Corners).padding(13.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                TicketText(if (key) "IMMEDIATE BONUS" else "EVENT STATUS")
+                if (key) TicketText("INSTANT PAYOUT", Green)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(if (key) "+$GoldenKeyBonus" else "1턴 대기",
+                    color = accent, fontSize = 30.sp, fontWeight = FontWeight.Black)
+                Text(if (key) "G (골드)" else "(무인도 표류)",
+                    color = Ink, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
+        }
+        QuizButton(
+            if (key) "이벤트 혜택 받기" else "휴식 확인하고 턴 넘기기",
+            filled = true, accent = accent, onClick = onConfirm,
+        )
+        QuizButton("보드판으로 복귀", filled = false, onClick = onClose)
+    }
+}
+
+@Composable
+internal fun EventTicket(
+    title: String,
+    subtitle: String,
+    stamp: String,
+    onClose: () -> Unit,
+    headerColor: Color = Color(0xFF0633A3),
+    icon: String = "key",
+    iconBackground: Color = Gold,
+    iconColor: Color = Ink,
+    showClose: Boolean = true,
+    stampCaption: String? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    BackHandler(onBack = onClose)
+
+    QuizTicket(title) {
+        Row(
+            Modifier.fillMaxWidth().background(headerColor)
+                .padding(horizontal = 12.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
+        ) {
+            Box(
+                Modifier.size(48.dp).background(iconBackground, Corners),
+                contentAlignment = Alignment.Center,
+            ) {
+                BoardIcon(icon, iconColor, Modifier.size(30.dp))
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, color = Color.White, fontWeight = FontWeight.Black, fontSize = 24.sp)
+                TicketText(subtitle, Color.White)
+            }
+            if (showClose) Box(
+                Modifier.size(42.dp).clickable(role = Role.Button, onClickLabel = "닫기", onClick = onClose),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.size(29.dp).background(Color.White, CircleShape), contentAlignment = Alignment.Center) {
+                    Text("×", color = Ink, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                }
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().background(Tint).padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(Modifier.weight(1f).height(2.dp).background(Line))
+            TicketText("✂ TEAR HERE ✂")
+            Box(Modifier.weight(1f).height(2.dp).background(Line))
+        }
+        Column(
+            Modifier.fillMaxWidth().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            content()
+            if (stampCaption == null) {
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Barcode(Modifier.width(116.dp).height(22.dp))
+                    Spacer(Modifier.weight(1f))
+                    TicketText(stamp)
+                }
+            } else {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
+                Row(
+                    Modifier.fillMaxWidth().background(Tint, Corners).padding(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        TicketText(stamp, Ink)
+                        TicketText(stampCaption)
+                    }
+                    Barcode(Modifier.width(74.dp).height(22.dp))
+                }
+            }
+        }
+    }
+}
+
+@Preview(name = "06 황금열쇠", showBackground = true, widthDp = 390, heightDp = 912)
+@Composable
+private fun GoldenKeyPreview() = SpecialTilePreview(SpecialTileEvent.GoldenKey, tileId = 3)
+
+@Preview(name = "07 무인도", showBackground = true, widthDp = 390, heightDp = 912)
+@Composable
+private fun IslandPreview() = SpecialTilePreview(SpecialTileEvent.Island, tileId = 0)
+
+@Composable
+private fun SpecialTilePreview(event: SpecialTileEvent, tileId: Int) {
+    MaterialTheme {
+        MainGameBoardScreen(
+            onMenuClick = {}, onTabSelected = {}, onRollDice = {}, onTileClick = {},
+            state = GameBoardUiState(playerPosition = tileId, canRollDice = false),
+            blurBoard = true,
+            overlay = { SpecialTilePopup(event, onConfirm = {}, onClose = {}) },
+        )
+    }
 }

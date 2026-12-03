@@ -16,7 +16,7 @@ import kotlinx.coroutines.delay
 
 /** 팀원이 만든 보드와 티켓 팝업에 서버 상태·콜백만 연결합니다. */
 @Composable
-fun ServerGameBoardRoute(store: GameSessionStore, onExit: () -> Unit, onMessage: (String) -> Unit,
+fun ServerGameBoardRoute(store: GameSessionStore, onExit: () -> Unit, onMessage: (String) -> Unit, onLogout: (() -> Unit)? = null,
     goldenKeyOverlay: (@Composable (GameGoldenKeyUiState, GameGoldenKeyActions) -> Unit)? = null) {
     val lifecycle = (LocalContext.current as? LifecycleOwner)?.lifecycle
     DisposableEffect(store, lifecycle) {
@@ -134,11 +134,11 @@ fun ServerGameBoardRoute(store: GameSessionStore, onExit: () -> Unit, onMessage:
             onPurchaseAnimationFinished = store::purchaseAnimationFinished,
             blurBoard = initiativeOpen || ((card != null || aiResult != null) && !collapsed),
             overlay = {
-                // 팀원 팝업을 전달하면 임시 팝업 대신 표시합니다.
+                // 팀원 티켓 디자인에 서버 상태와 콜백을 전달합니다.
                 if (goldenState != null && ui.error == null && !showMenu) {
                     val actions = GameGoldenKeyActions(store::chooseGoldenTarget, store::acknowledgeGoldenEvent)
                     if (goldenKeyOverlay != null) goldenKeyOverlay(goldenState, actions)
-                    else TemporaryGoldenKeyPopup(goldenState, actions)
+                    else ServerGoldenKeyPopup(goldenState, actions)
                 }
                 when {
                     card != null && tile != null -> TileQuizPopup(
@@ -185,6 +185,7 @@ fun ServerGameBoardRoute(store: GameSessionStore, onExit: () -> Unit, onMessage:
             text = { Column {
                 Text("퀴즈·황금열쇠 선택의 남은 시간과 진행 상태를 저장했습니다. 나중에 재개하면 이어서 진행합니다.")
                 TextButton(enabled = canControl, onClick = { confirmAbandon = true }) { Text("대결 포기") }
+                if (onLogout != null) TextButton(enabled = canControl, onClick = onLogout) { Text("로그아웃") }
                 TextButton(enabled = canControl, onClick = onExit) { Text("로그인 화면으로") }
             } },
             confirmButton = { TextButton(enabled = canControl, onClick = { showMenu = false; store.resumeGame() }) { Text("대결 재개") } })
@@ -209,7 +210,12 @@ fun ServerGameBoardRoute(store: GameSessionStore, onExit: () -> Unit, onMessage:
             confirmButton = { TextButton(enabled = canControl, onClick = {
                 showMenu = false; store.refresh()
             }) { Text("상태 새로고침") } },
-            dismissButton = { TextButton(onClick = { showMenu = false }) { Text("계속하기") } })
+            dismissButton = { Column {
+                if (onLogout != null) TextButton(enabled = canControl, onClick = {
+                    showMenu = false; onLogout()
+                }) { Text("로그아웃") }
+                TextButton(onClick = { showMenu = false }) { Text("계속하기") }
+            } })
     }
     if (confirmAbandon) {
         AlertDialog(onDismissRequest = { confirmAbandon = false }, title = { Text("대결을 포기할까요?") },

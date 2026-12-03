@@ -45,6 +45,17 @@ class GameSessionStore(
     private var loaded = false
     private var refreshAfterRequest = false
 
+    /** 로그아웃 시 이전 계정의 요청과 메모리 상태를 정리합니다. */
+    fun clearUser() {
+        generation++
+        activeJob?.cancel()
+        owner = null
+        record = GameRecoveryRecord()
+        loaded = false
+        refreshAfterRequest = false
+        mutable.value = GameSessionUi()
+    }
+
     fun bindUser(userId: String) {
         if (owner == userId) return
         generation++

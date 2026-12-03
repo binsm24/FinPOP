@@ -8,6 +8,32 @@ import org.junit.Test
 import java.io.IOException
 
 class GameRecoveryTest {
+    @Test fun logoutClearsMemoryButPreservesTheSameUsersRecoveryRecord() {
+        val journal = MemoryGameRecoveryJournal()
+        val calls = mutableListOf<GameCommand>()
+        val session = store(journal) { calls += it; ServerGameReply(fixtureGame()) }
+        session.start()
+        session.clearUser()
+        assertNull(session.state.value.boundUserId)
+        assertNull(session.state.value.game)
+        calls.clear()
+        session.bindUser(user)
+        session.start()
+        assertEquals(listOf(GameOperation.GET), calls.map { it.operation })
+    }
+
+    @Test fun logoutThenDifferentUserDoesNotReuseThePreviousGame() {
+        val journal = MemoryGameRecoveryJournal()
+        val calls = mutableListOf<GameCommand>()
+        val session = store(journal) { calls += it; ServerGameReply(fixtureGame()) }
+        session.start()
+        session.clearUser()
+        calls.clear()
+        session.bindUser("22222222-2222-4222-8222-222222222222")
+        session.start()
+        assertEquals(listOf(GameOperation.CREATE), calls.map { it.operation })
+    }
+
     private val user = "11111111-1111-4111-8111-111111111111"
     private fun store(journal: GameRecoveryJournal, api: GameGateway) = GameSessionStore(api,
         CoroutineScope(SupervisorJob() + Dispatchers.Unconfined), pause = {}, journal = journal).also { it.bindUser(user) }

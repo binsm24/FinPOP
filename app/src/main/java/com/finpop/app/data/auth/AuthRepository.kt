@@ -1,6 +1,7 @@
 package com.finpop.app.data.auth
 
 import android.content.Context
+import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.GetCredentialRequest
 import com.finpop.app.BuildConfig
@@ -39,6 +40,28 @@ object AuthRepository {
             idToken = googleCredential.idToken
             provider = Google
             nonce = rawNonce
+        }
+    }
+
+    /** 게스트로 시작: Supabase 익명 로그인. 이미 로그인돼 있으면 그 계정을 그대로 쓴다. */
+    suspend fun signInAsGuest() {
+        val auth = SupabaseProvider.client.auth
+        auth.awaitInitialization()
+        if (auth.currentSessionOrNull() == null) {
+            auth.signInAnonymously()
+        }
+    }
+
+    suspend fun hasSession(): Boolean {
+        val auth = SupabaseProvider.client.auth
+        auth.awaitInitialization()
+        return auth.currentSessionOrNull() != null
+    }
+
+    suspend fun signOut(context: Context) {
+        SupabaseProvider.client.auth.signOut()
+        runCatching {
+            CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())
         }
     }
 }

@@ -8,19 +8,20 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import com.finpop.app.navigation.Navigation
 import androidx.lifecycle.ViewModelProvider
 import com.finpop.app.feature.game.GameSessionViewModel
-import com.finpop.app.feature.splash.SplashScreen
 
 class MainActivity : ComponentActivity() {
-    private var showSplash by mutableStateOf(true)
+    private var splashSession by mutableIntStateOf(0)
 
+    override fun onRestart() {
+        super.onRestart()
+        splashSession++
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,13 +37,7 @@ class MainActivity : ComponentActivity() {
                     onSurface = Color(0xFF0F172A),
                 ),
             ) {
-                Crossfade(targetState = showSplash, animationSpec = tween(350), label = "Splash to login") { splash ->
-                    if (splash) {
-                        SplashScreen(onEnter = { showSplash = false })
-                    } else {
-                        Navigation(onMessage = ::showMessage, gameStore = gameModel.store)
-                    }
-                }
+                Navigation(onMessage = ::showMessage, gameStore = gameModel.store, splashSession = splashSession)
             }
         }
     }
