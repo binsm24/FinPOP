@@ -144,8 +144,8 @@ fun ServerGameBoardRoute(store: GameSessionStore, onExit: () -> Unit, onMessage:
                             if (resting) store.skipIsland() else store.finishUserResult()
                         }
                     }
-                    SpecialTilePopup(SpecialTileEvent.Island, onConfirm = confirm, onClose = confirm,
-                        enabled = enabled,
+                    SpecialTilePopup(SpecialTileEvent.Island, onConfirm = confirm, onClose = {},
+                        enabled = enabled, dismissible = false,
                         islandStatus = if (resting || willRest) "1턴 대기" else "무인도 도착",
                         islandDescription = when {
                             resting -> "이번 차례는 이동 없이 1턴을 소비합니다."
@@ -181,7 +181,7 @@ fun ServerGameBoardRoute(store: GameSessionStore, onExit: () -> Unit, onMessage:
             GameInitiativePopup(result = ui.initiativeResult, seconds = ui.initiativeSecondsRemaining,
                 enabled = !ui.busy && ui.foreground && ui.pending == null, onStart = store::enterBoard)
         }
-        if (islandStage == null && game.phase == "TURN_REVIEW" && game.currentPlayerId == "P1" && result == null && game.lastEventResult == null && ui.error == null && game.status == "ACTIVE") {
+        if (!waitingForMovement && !game.isOwnTileArrival() && islandStage == null && game.phase == "TURN_REVIEW" && game.currentPlayerId == "P1" && result == null && game.lastEventResult == null && ui.error == null && game.status == "ACTIVE") {
             AlertDialog(onDismissRequest = {}, title = { Text("이동 완료") },
                 text = { Text("도착 칸 처리를 마쳤습니다. 차례를 종료하세요.") },
                 confirmButton = { TextButton(enabled = !ui.busy, onClick = store::finishUserResult) { Text("차례 종료") } })
