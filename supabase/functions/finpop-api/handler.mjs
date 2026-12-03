@@ -15,12 +15,12 @@ export function createHandler({url, publicKey, serviceKey, fetcher=fetch, uuid=(
       if(request.method==="GET" && pathname==="/v1/game-config") operation="config";
       else if(request.method==="POST" && pathname==="/v1/games") operation="create";
       else{
-        const match=pathname.match(/^\/v1\/games\/([^/]+)(?:\/(initiative|rolls|ai\/rolls|quiz-answers|quiz-timeouts|ai\/quiz-answers|purchases|ai\/purchases|turn-completions|ai\/turn-completions|island-skips|ai\/island-skips))?$/);
+        const match=pathname.match(/^\/v1\/games\/([^/]+)(?:\/(initiative|rolls|ai\/rolls|quiz-answers|quiz-timeouts|ai\/quiz-answers|purchases|ai\/purchases|turn-completions|ai\/turn-completions|island-skips|ai\/island-skips|pause|resume|abandon|event-decisions|event-timeouts|ai\/event-decisions))?$/);
         if(!match) return error(404,"RESOURCE_NOT_FOUND","요청한 API를 찾을 수 없습니다.");
         gameId=match[1];
         if(!UUID.test(gameId)) return error(400,"INVALID_REQUEST","gameId는 UUID여야 합니다.");
         if(request.method==="GET" && !match[2]) operation="get";
-        else if(request.method==="POST" && match[2]) operation=({"initiative":"initiative","rolls":"roll","ai/rolls":"ai-roll","quiz-answers":"answer","quiz-timeouts":"quiz-timeout","ai/quiz-answers":"ai-answer","purchases":"purchase","ai/purchases":"ai-purchase","turn-completions":"complete-turn","ai/turn-completions":"ai-complete-turn","island-skips":"island-skip","ai/island-skips":"ai-island-skip"})[match[2]];
+        else if(request.method==="POST" && match[2]) operation=({"event-decisions":"event-decision","event-timeouts":"event-timeout","ai/event-decisions":"ai-event-decision","pause":"pause","resume":"resume","abandon":"abandon","initiative":"initiative","rolls":"roll","ai/rolls":"ai-roll","quiz-answers":"answer","quiz-timeouts":"quiz-timeout","ai/quiz-answers":"ai-answer","purchases":"purchase","ai/purchases":"ai-purchase","turn-completions":"complete-turn","ai/turn-completions":"ai-complete-turn","island-skips":"island-skip","ai/island-skips":"ai-island-skip"})[match[2]];
         else return error(405,"METHOD_NOT_ALLOWED","지원하지 않는 메서드입니다.");
       }
       const authorization=request.headers.get("Authorization");
@@ -49,7 +49,8 @@ export function createHandler({url, publicKey, serviceKey, fetcher=fetch, uuid=(
         try{body=JSON.parse(text);}catch{return error(400,"INVALID_REQUEST","올바른 JSON이 아닙니다.");}
         const quizOperation=["answer","quiz-timeout","ai-answer"].includes(operation);
         const turnOperation=["complete-turn","ai-complete-turn","island-skip","ai-island-skip"].includes(operation);
-        const allowed=turnOperation?["expectedVersion","turnId"]:
+        const eventOperation=["event-decision","event-timeout","ai-event-decision"].includes(operation);
+        const allowed=eventOperation?["expectedVersion","eventInstanceId",...(operation==="event-decision"?["targetTileId"]:[])]:turnOperation?["expectedVersion","turnId"]:
           operation==="purchase"?["expectedVersion","tileId","action"]:
           operation==="ai-purchase"?["expectedVersion","tileId"]:operation==="create"?["mode","characterId"]:
           quizOperation?["expectedVersion","attemptId",...(operation==="answer"?["choiceId"]:[])]:["expectedVersion"];
@@ -61,6 +62,11 @@ export function createHandler({url, publicKey, serviceKey, fetcher=fetch, uuid=(
             return error(400,"INVALID_REQUEST","AI 모드와 characterId가 필요합니다.");
         }else if(!Number.isSafeInteger(body.expectedVersion)||body.expectedVersion<0)
           return error(400,"INVALID_REQUEST","expectedVersion은 0 이상의 정수여야 합니다.");
+      }
+      if(["event-decision","event-timeout","ai-event-decision"].includes(operation)) {
+        if(typeof body.eventInstanceId!=="string" || !UUID.test(body.eventInstanceId) ||
+          (operation==="event-decision" && (!Number.isInteger(body.targetTileId)||body.targetTileId<0||body.targetTileId>13)))
+          return error(400,"INVALID_REQUEST","이벤트 ID와 대상 칸을 확인해 주세요.");
       }
       if(["answer","quiz-timeout","ai-answer"].includes(operation)){
         if(typeof body.attemptId!=="string" || !UUID.test(body.attemptId) ||
@@ -102,4 +108,3 @@ export function createHandler({url, publicKey, serviceKey, fetcher=fetch, uuid=(
     }
   };
 }
-
