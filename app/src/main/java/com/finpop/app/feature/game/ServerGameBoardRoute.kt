@@ -72,7 +72,7 @@ fun ServerGameBoardRoute(store: GameSessionStore, onExit: () -> Unit, onMessage:
         }
     }
     LaunchedEffect(game?.gameId, game?.stateVersion, ui.busy, ui.error,
-        ui.acknowledgedAiResult, ui.finishAfterPurchase, ui.foreground, ui.initiativeResult, ui.acknowledgedGoldenEvent) {
+        ui.acknowledgedAiResult, ui.finishAfterPurchase, ui.foreground, ui.initiativeResult, ui.acknowledgedGoldenEvent, ui.startReward) {
         store.advance()
     }
     LaunchedEffect(ui.initiativeResult, ui.initiativeSecondsRemaining, ui.foreground, ui.busy, ui.error, game?.status) {
@@ -95,6 +95,7 @@ fun ServerGameBoardRoute(store: GameSessionStore, onExit: () -> Unit, onMessage:
     } else {
         val result = game.lastQuizResult
         val waitingForMovement = ui.rolling || ui.animatedPosition != null || ui.recovering || game.status != "ACTIVE"
+        val startReward = ui.startReward?.takeIf { !waitingForMovement && !ui.busy && ui.error == null && !showMenu }
         val userQuestion = quiz?.takeIf { game.currentPlayerId == "P1" && game.phase == "QUIZ_OPEN" && !waitingForMovement }
         val userResult = result?.takeIf { it.playerId == "P1" && game.currentPlayerId == "P1" &&
             game.phase in setOf("PURCHASE_PENDING", "TURN_REVIEW") && !waitingForMovement }
@@ -124,7 +125,7 @@ fun ServerGameBoardRoute(store: GameSessionStore, onExit: () -> Unit, onMessage:
         }
         val initiativeOpen = !ui.recovering && game.status == "ACTIVE" && (game.phase == "INITIATIVE_PENDING" || ui.initiativeResult != null)
         val goldenState = ui.goldenKeyUiState(goldenNow)
-        val hasPopup = goldenState != null || initiativeOpen || card != null || aiResult != null || ui.error != null || showMenu
+        val hasPopup = ui.startReward != null || goldenState != null || initiativeOpen || card != null || aiResult != null || ui.error != null || showMenu
         MainGameBoardScreen(
             state = game.toFinalBoardState(ui).copy(canRollDice = game.toFinalBoardState(ui).canRollDice && !hasPopup),
             onMenuClick = { showMenu = true },
@@ -132,15 +133,16 @@ fun ServerGameBoardRoute(store: GameSessionStore, onExit: () -> Unit, onMessage:
             onRollDice = { store.roll() },
             onTileClick = { if (!hasPopup) onMessage("칸 상세 화면은 연결 준비 중입니다.") },
             onPurchaseAnimationFinished = store::purchaseAnimationFinished,
-            blurBoard = initiativeOpen || ((card != null || aiResult != null) && !collapsed),
+            blurBoard = showMenu || initiativeOpen || ((card != null || aiResult != null) && !collapsed),
             overlay = {
                 // 팀원 티켓 디자인에 서버 상태와 콜백을 전달합니다.
-                if (goldenState != null && ui.error == null && !showMenu) {
+                if (goldenState != null && ui.startReward == null && ui.error == null && !showMenu) {
                     val actions = GameGoldenKeyActions(store::chooseGoldenTarget, store::acknowledgeGoldenEvent)
                     if (goldenKeyOverlay != null) goldenKeyOverlay(goldenState, actions)
                     else ServerGoldenKeyPopup(goldenState, actions)
                 }
                 when {
+                    ui.startReward != null -> Unit
                     card != null && tile != null -> TileQuizPopup(
                         tile = tile, card = card, gold = game.player("P1").gameGold,
                         canAcquire = game.pendingPurchase != null, collapsed = collapsed,
@@ -157,6 +159,24 @@ fun ServerGameBoardRoute(store: GameSessionStore, onExit: () -> Unit, onMessage:
                 }
             },
         )
+        if (startReward != null) {
+            LaunchedEffect(startReward) {
+                delay(2000)
+                store.dismissStartReward()
+            }
+            val recipient = if (startReward.playerId == "P1") "내 말이" else "AI가"
+            AlertDialog(
+                onDismissRequest = store::dismissStartReward,
+                title = { Text("출발칸 보상") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("$recipient 출발칸에 도착하거나 통과했어요.")
+                        Text("+${startReward.amount}G", style = MaterialTheme.typography.headlineMedium)
+                    }
+                },
+                confirmButton = { TextButton(onClick = store::dismissStartReward) { Text("확인") } },
+            )
+        }
         if (initiativeOpen && ui.error == null) {
             GameInitiativePopup(result = ui.initiativeResult, seconds = ui.initiativeSecondsRemaining,
                 enabled = !ui.busy && ui.foreground && ui.pending == null, onStart = store::enterBoard)
@@ -167,7 +187,7 @@ fun ServerGameBoardRoute(store: GameSessionStore, onExit: () -> Unit, onMessage:
                 text = { Text("이번 차례는 이동하지 않고 1턴을 소비합니다.") },
                 confirmButton = { TextButton(enabled = !ui.busy, onClick = store::skipIsland) { Text("확인") } })
         }
-        if (game.phase == "TURN_REVIEW" && game.currentPlayerId == "P1" && result == null && game.lastEventResult == null && ui.error == null && game.status == "ACTIVE") {
+        if (ui.startReward == null && game.phase == "TURN_REVIEW" && game.currentPlayerId == "P1" && result == null && game.lastEventResult == null && ui.error == null && game.status == "ACTIVE") {
             AlertDialog(onDismissRequest = {}, title = { Text("이동 완료") },
                 text = { Text("도착 칸 처리를 마쳤습니다. 차례를 종료하세요.") },
                 confirmButton = { TextButton(enabled = !ui.busy, onClick = store::finishUserResult) { Text("차례 종료") } })
@@ -197,25 +217,23 @@ fun ServerGameBoardRoute(store: GameSessionStore, onExit: () -> Unit, onMessage:
             dismissButton = { TextButton(enabled = canControl, onClick = onExit) { Text("로그인 화면으로") } })
     }
     if (showMenu && game?.status != "PAUSED" && !confirmAbandon) {
-        AlertDialog(onDismissRequest = { showMenu = false }, title = { Text("대결 메뉴") },
-            text = { Column {
-                Text("이어하려면 먼저 대결을 일시정지해 주세요. 퀴즈·황금열쇠 선택의 남은 시간이 보존됩니다. 앱만 닫으면 제한 시간은 계속 흐르며, 포기하면 보상 없이 종료됩니다.")
-                TextButton(enabled = canControl && game?.status == "ACTIVE", onClick = {
-                    showMenu = false; store.pauseGame()
-                }) { Text("대결 일시정지") }
-                TextButton(enabled = canControl && game?.status in setOf("ACTIVE", "PAUSED"), onClick = {
-                    confirmAbandon = true
-                }) { Text("대결 포기") }
-            } },
-            confirmButton = { TextButton(enabled = canControl, onClick = {
-                showMenu = false; store.refresh()
-            }) { Text("상태 새로고침") } },
-            dismissButton = { Column {
-                if (onLogout != null) TextButton(enabled = canControl, onClick = {
-                    showMenu = false; onLogout()
-                }) { Text("로그아웃") }
-                TextButton(onClick = { showMenu = false }) { Text("계속하기") }
-            } })
+        GameMenuPopup(
+            onClose = { showMenu = false },
+            onPause = if (canControl && game?.status == "ACTIVE") ({
+                showMenu = false
+                store.pauseGame()
+            }) else null,
+            onAbandon = if (canControl && game?.status == "ACTIVE") ({ confirmAbandon = true }) else null,
+            onRefresh = if (canControl) ({
+                showMenu = false
+                store.refresh()
+            }) else null,
+            onLogout = if (canControl && onLogout != null) ({
+                showMenu = false
+                onLogout()
+            }) else null,
+            showLogout = onLogout != null,
+        )
     }
     if (confirmAbandon) {
         AlertDialog(onDismissRequest = { confirmAbandon = false }, title = { Text("대결을 포기할까요?") },

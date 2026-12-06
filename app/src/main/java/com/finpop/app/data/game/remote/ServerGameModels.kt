@@ -96,6 +96,9 @@ data class ServerInitiativeResult(
         game.phase == "TURN_READY" && game.currentPlayerId == firstPlayerId && game.status in setOf("ACTIVE", "PAUSED")
 }
 
+@Serializable
+data class ServerStartReward(val playerId: String, val amount: Int)
+
 data class ServerGameReply(
     val game: ServerGame,
     val diceValue: Int? = null,
@@ -103,6 +106,7 @@ data class ServerGameReply(
     val purchaseEvent: ServerPurchaseEvent? = null,
     val serverTime: String? = null,
     val initiativeResult: ServerInitiativeResult? = null,
+    val startReward: ServerStartReward? = null,
 )
 
 @Serializable
