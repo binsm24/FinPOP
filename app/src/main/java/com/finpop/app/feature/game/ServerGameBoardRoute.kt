@@ -186,10 +186,15 @@ fun ServerGameBoardRoute(store: GameSessionStore, onExit: () -> Unit, onMessage:
                 text = { Text("도착 칸 처리를 마쳤습니다. 차례를 종료하세요.") },
                 confirmButton = { TextButton(enabled = !ui.busy, onClick = store::finishUserResult) { Text("차례 종료") } })
         }
-        if (game.phase == "FINISHED" && !hideFinished) {
+        val completed = ui.gameResultUiState()
+        if (completed != null && !hideFinished) {
             AlertDialog(onDismissRequest = { hideFinished = true }, title = { Text("대결 종료") },
-                text = { Text("양쪽 턴이 모두 끝났습니다. 승패 계산·계정 보상 화면은 후속 연결 예정입니다.") },
-                confirmButton = { TextButton(onClick = { hideFinished = true; store.startNewGame() }) { Text("새 대결") } },
+                text = { Text(completed.result?.let { result ->
+                    val outcome = when (result.myResult) { "WIN" -> "승리"; "LOSE" -> "패배"; else -> "무승부" }
+                    outcome + " · " + result.reward.pointsGranted + "P · 강화 G +" + result.reward.goldGranted +
+                        "\n완료 횟수: " + result.account.completedGameCount
+                } ?: "대결이 종료됐습니다. 보상 기능 적용 전 게임은 정산 결과가 없습니다.") },
+                confirmButton = { TextButton(enabled = completed.canStartNewGame, onClick = { hideFinished = true; store.startNewGame() }) { Text("새 대결") } },
                 dismissButton = { TextButton(onClick = { hideFinished = true }) { Text("보드 확인") } })
         }
     }
