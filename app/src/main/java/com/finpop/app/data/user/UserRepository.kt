@@ -17,7 +17,20 @@ data class UserProfile(
     @SerialName("selected_character_id") val selectedCharacterId: String? = null,
 )
 
+@Serializable
+data class OwnedCharacter(
+    @SerialName("character_id") val id: String,
+    @SerialName("character_level") val level: Int,
+)
+
 object UserRepository {
+
+    suspend fun getOwnedCharacters(userId: String): List<OwnedCharacter> =
+        SupabaseProvider.client.from("user_characters")
+            .select(Columns.list("character_id", "character_level")) {
+                filter { eq("user_id", userId) }
+            }
+            .decodeList<OwnedCharacter>()
 
     /** 로그인한 내 정보를 users 테이블에서 가져온다. */
     suspend fun getMyProfile(): UserProfile {
