@@ -145,7 +145,8 @@ fun ServerGameBoardRoute(store: GameSessionStore, onExit: () -> Unit, onMessage:
         }
         val initiativeOpen = !ui.recovering && game.status == "ACTIVE" && (game.phase == "INITIATIVE_PENDING" || ui.initiativeResult != null)
         val goldenState = ui.goldenKeyUiState(goldenNow)
-        val hasPopup = payment != null || ui.startReward != null || goldenState != null || initiativeOpen || card != null || aiResult != null || ui.error != null || showMenu
+        val islandStage = ui.islandPopupStage()
+        val hasPopup = payment != null || ui.startReward != null || islandStage != null || goldenState != null || initiativeOpen || card != null || aiResult != null || ui.error != null || showMenu
         MainGameBoardScreen(
             state = game.toFinalBoardState(ui).copy(canRollDice = game.toFinalBoardState(ui).canRollDice && !hasPopup),
             onMenuClick = {
@@ -155,8 +156,27 @@ fun ServerGameBoardRoute(store: GameSessionStore, onExit: () -> Unit, onMessage:
             onRollDice = { store.roll() },
             onTileClick = { if (!hasPopup) onMessage("칸 상세 화면은 연결 준비 중입니다.") },
             onPurchaseAnimationFinished = store::purchaseAnimationFinished,
-            blurBoard = ui.error != null || showMenu || game.status == "PAUSED" || startReward != null || showPayment || initiativeOpen || ((card != null || aiResult != null) && !collapsed),
+            blurBoard = ui.error != null || showMenu || game.status == "PAUSED" || startReward != null || showPayment || islandStage != null || initiativeOpen || ((card != null || aiResult != null) && !collapsed),
             overlay = {
+                if (islandStage != null && ui.startReward == null && ui.error == null && !showMenu && !confirmAbandon) {
+                    val enabled = !ui.busy && ui.foreground && ui.pending == null
+                    val resting = islandStage == IslandPopupStage.Rest
+                    val willRest = game.player("P1").islandWaitTurns > 0
+                    val confirm = {
+                        if (enabled) {
+                            if (resting) store.skipIsland() else store.finishUserResult()
+                        }
+                    }
+                    SpecialTilePopup(SpecialTileEvent.Island, onConfirm = confirm, onClose = {},
+                        enabled = enabled, dismissible = false,
+                        islandStatus = if (resting || willRest) "1턴 대기" else "무인도 도착",
+                        islandDescription = when {
+                            resting -> "이번 차례는 이동 없이 1턴을 소비합니다."
+                            willRest -> "무인도에 도착했습니다. 현재 차례를 마치고 다음 내 차례에 1턴 쉽니다."
+                            else -> "무인도에 도착했습니다. 남은 차례가 없어 추가 휴식은 없습니다."
+                        },
+                        confirmLabel = if (resting) "휴식 확인하고 턴 넘기기" else "도착 확인하고 차례 마치기")
+                }
                 // 팀원 티켓 디자인에 서버 상태와 콜백을 전달합니다.
                 if (goldenState != null && ui.startReward == null && ui.error == null && !showMenu) {
                     val actions = GameGoldenKeyActions(store::chooseGoldenTarget, store::acknowledgeGoldenEvent)
@@ -213,14 +233,7 @@ fun ServerGameBoardRoute(store: GameSessionStore, onExit: () -> Unit, onMessage:
             GameInitiativePopup(result = ui.initiativeResult, seconds = ui.initiativeSecondsRemaining,
                 enabled = !ui.busy && ui.foreground && ui.pending == null, onStart = store::enterBoard)
         }
-        if (game.phase == "TURN_READY" && game.currentPlayerId == "P1" &&
-            game.player("P1").islandWaitTurns > 0 && ui.error == null && game.status == "ACTIVE") {
-            TicketDialog("무인도 대기") {
-                TicketMessage("이번 차례는 이동하지 않고 1턴을 소비합니다.")
-                TicketAction("확인", store::skipIsland, primary = true, enabled = !ui.busy)
-            }
-        }
-        if (ui.startReward == null && game.phase == "TURN_REVIEW" && game.currentPlayerId == "P1" && result == null && game.lastEventResult == null && ui.error == null && game.status == "ACTIVE") {
+        if (ui.startReward == null && !waitingForMovement && !game.isOwnTileArrival() && islandStage == null && game.phase == "TURN_REVIEW" && game.currentPlayerId == "P1" && result == null && game.lastEventResult == null && ui.error == null && game.status == "ACTIVE") {
             TicketDialog("이동 완료") {
                 TicketMessage("도착 칸 처리를 마쳤습니다. 차례를 종료하세요.")
                 TicketAction("차례 종료", store::finishUserResult, primary = true, enabled = !ui.busy)
@@ -234,15 +247,15 @@ fun ServerGameBoardRoute(store: GameSessionStore, onExit: () -> Unit, onMessage:
             TicketMessage("퀴즈·황금열쇠 선택의 남은 시간과 진행 상태를 저장했습니다. 나중에 재개하면 이어서 진행합니다.")
             TicketAction("대결 포기", { confirmAbandon = true }, enabled = canControl, danger = true, symbol = "⚑")
             if (onLogout != null) TicketAction("로그아웃", onLogout, enabled = canControl, symbol = "↪")
-            TicketAction("로그인 화면으로", onExit, enabled = canControl, symbol = "→")
+            TicketAction("대기방으로", onExit, enabled = canControl, symbol = "→")
             TicketAction("대결 재개", resume, primary = true, enabled = canControl)
         }
     }
     if (game?.status == "ABANDONED" && ui.error == null) {
         TicketDialog("대결을 포기했습니다") {
-            TicketMessage("이 대결의 보상은 지급되지 않습니다.")
-            TicketAction("새 대결", onNewGame, primary = true, enabled = canControl)
-            TicketAction("로그인 화면으로", onExit, enabled = canControl)
+            TicketMessage("이 대결의 보상과 완료 횟수는 지급되지 않습니다.")
+            TicketAction("새 대결", store::startNewGame, primary = true, enabled = canControl)
+            TicketAction("대기방으로", onExit, enabled = canControl)
         }
     }
     if (showMenu && game?.status != "PAUSED" && !confirmAbandon) {
@@ -282,7 +295,7 @@ fun ServerGameBoardRoute(store: GameSessionStore, onExit: () -> Unit, onMessage:
             retryLabel = if (ui.pending != null) "같은 요청 재시도" else "상태 확인 후 재시도",
             onRetry = store::retry,
             retryEnabled = !ui.busy,
-            secondaryLabel = "로그인 화면으로",
+            secondaryLabel = "대기방으로",
             onSecondary = onExit,
         )
     }
