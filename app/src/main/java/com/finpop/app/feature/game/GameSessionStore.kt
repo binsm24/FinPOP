@@ -26,6 +26,7 @@ data class GameSessionUi(
     val initiativeResult: ServerInitiativeResult? = null,
     val initiativeSecondsRemaining: Int = 5,
     val purchaseEvents: List<ServerPurchaseEvent> = emptyList(),
+    val startReward: ServerStartReward? = null,
 )
 
 /** 서버 응답만 상태로 반영합니다. 화면 재생성과 별도로 보존할 수 있는 게임 진행 상태입니다. */
@@ -186,7 +187,9 @@ class GameSessionStore(
                 ensureActive()
                 if (epoch != generation) return@launch
                 val animate = moving && state.value.foreground
+                val startReward = reply.startReward.takeIf { animate }
                 mutable.value = state.value.copy(game = reply.game, pending = null, rolling = false,
+                    startReward = startReward ?: old.startReward.takeIf { sameGame },
                     dice = reply.diceValue ?: old.dice, animatedPosition = if (animate) old.game?.player(actor)?.position else null,
                     clockOffsetMillis = offset, acknowledgedAiResult = next.acknowledgedAiResult,
                     acknowledgedGoldenEvent = next.acknowledgedGoldenEvent,
@@ -227,6 +230,10 @@ class GameSessionStore(
                 finishRequest(epoch)
             }
         }
+    }
+
+    fun dismissStartReward() {
+        mutable.value = state.value.copy(startReward = null)
     }
 
     private fun finishRequest(epoch: Int) {
@@ -441,6 +448,7 @@ class GameSessionStore(
     fun advance() {
         val current = state.value
         val game = current.game ?: return
+        if (current.startReward != null) return
         if (current.busy || current.pending != null || current.error != null || !current.foreground || game.status != "ACTIVE") return
         if (game.phase == "INITIATIVE_PENDING") { initiative(); return }
         if (current.initiativeResult != null) return

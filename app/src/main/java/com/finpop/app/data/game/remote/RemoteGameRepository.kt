@@ -111,9 +111,14 @@ class RemoteGameRepository(
                     require(it.belongsTo(game))
                 }
             } else null
+            val startReward = (data["events"] as? JsonArray)
+                ?.filterIsInstance<JsonObject>()
+                ?.firstOrNull { it["type"]?.jsonPrimitive?.contentOrNull == "START_REWARD" }
+                ?.let { json.decodeFromJsonElement<ServerStartReward>(it) }
             return ServerGameReply(
                 game = game,
                 initiativeResult = initiative,
+                startReward = startReward,
                 diceValue = data["diceValue"]?.jsonPrimitive?.intOrNull,
                 movementPath = data["movementPath"]?.let { json.decodeFromJsonElement<List<Int>>(it) } ?: emptyList(),
                 purchaseEvent = (data["purchaseEvent"] as? JsonObject)?.let { json.decodeFromJsonElement<ServerPurchaseEvent>(it) },
