@@ -21,17 +21,22 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.finpop.app.data.auth.AuthRepository
+import com.finpop.app.data.user.OwnedCharacter
+import com.finpop.app.data.user.UserProfile
 import com.finpop.app.data.user.UserRepository
 import com.finpop.app.feature.auth.LoginAction
 import com.finpop.app.feature.auth.LoginScreen
+import com.finpop.app.feature.game.GameLobbyScreen
 import com.finpop.app.feature.game.GameSessionStore
 import com.finpop.app.feature.game.ServerGameBoardRoute
 import com.finpop.app.feature.splash.SplashScreen
+import com.finpop.app.ui.component.ErrorNoticePopup
+import com.finpop.app.ui.component.FinPopLoadingScreen
+import com.finpop.app.ui.component.TicketAction
+import com.finpop.app.ui.component.TicketDialog
+import com.finpop.app.ui.component.TicketMessage
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 
 /** 팀원 NavHost 구조에서 인증 세션과 서버 게임을 연결합니다. */
 @Composable
@@ -65,7 +70,8 @@ fun Navigation(
                     }
                 }
             }
-            SplashScreen(onEnter = { splashFinished = true })
+            if (!splashFinished) SplashScreen(onEnter = { splashFinished = true })
+            else FinPopLoadingScreen("로그인 상태를 확인하고 있어요.")
         }
         composable("login") {
             // 로그인 진행 상태 (로딩 중인 버튼, 에러 메시지)
@@ -74,45 +80,64 @@ fun Navigation(
             var loadingAction by remember { mutableStateOf<LoginAction?>(null) }
             var errorMessage by remember { mutableStateOf<String?>(null) }
 
+            var failedAction by remember { mutableStateOf<LoginAction?>(null) }
+            val googleLogin: () -> Unit = {
+                scope.launch {
+                    loadingAction = LoginAction.Google
+                    errorMessage = null
+                    try {
+                        AuthRepository.signInWithGoogle(context)
+                        val me = UserRepository.getMyProfile()
+                        onMessage("${me.nickname}님 환영해요! (Lv.${me.userLevel})")
+                        navController.navigate("game-board") { popUpTo("login") { inclusive = true }; launchSingleTop = true }
+                    } catch (e: GetCredentialCancellationException) {
+                        // 사용자가 계정 선택 창을 닫음 → 아무것도 안 함
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        failedAction = LoginAction.Google
+                        errorMessage = "Google 로그인에 실패했어요. 계정과 연결 상태를 확인한 뒤 다시 시도해 주세요."
+                    } finally {
+                        loadingAction = null
+                    }
+                }
+            }
+            val guestLogin: () -> Unit = {
+                scope.launch {
+                    loadingAction = LoginAction.Guest
+                    errorMessage = null
+                    try {
+                        AuthRepository.signInAsGuest()
+                        onMessage("게스트로 시작합니다")
+                        navController.navigate("game-board") { popUpTo("login") { inclusive = true }; launchSingleTop = true }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        failedAction = LoginAction.Guest
+                        errorMessage = "게스트 입장에 실패했어요. 연결 상태를 확인한 뒤 다시 시도해 주세요."
+                    } finally {
+                        loadingAction = null
+                    }
+                }
+            }
             LoginScreen(
-                onGoogleLogin = {
-                    scope.launch {
-                        loadingAction = LoginAction.Google
-                        errorMessage = null
-                        try {
-                            AuthRepository.signInWithGoogle(context)
-                            val me = UserRepository.getMyProfile()
-                            onMessage("${me.nickname}님 환영해요! (Lv.${me.userLevel})")
-                            navController.navigate("game-board") { popUpTo("login") { inclusive = true }; launchSingleTop = true }
-                        } catch (e: GetCredentialCancellationException) {
-                            // 사용자가 계정 선택 창을 닫음 → 아무것도 안 함
-                        } catch (e: Exception) {
-                            errorMessage = "로그인에 실패했어요: ${e.message}"
-                        } finally {
-                            loadingAction = null
-                        }
-                    }
-                },
-                onGuestLogin = {
-                    scope.launch {
-                        loadingAction = LoginAction.Guest
-                        errorMessage = null
-                        try {
-                            AuthRepository.signInAsGuest()
-                            onMessage("게스트로 시작합니다")
-                            navController.navigate("game-board") { popUpTo("login") { inclusive = true }; launchSingleTop = true }
-                        } catch (e: Exception) {
-                            errorMessage = "게스트 입장에 실패했어요: ${e.message}"
-                        } finally {
-                            loadingAction = null
-                        }
-                    }
-                },
+                onGoogleLogin = googleLogin,
+                onGuestLogin = guestLogin,
                 onTermsClick = { onMessage("이용약관 화면 연결 예정") },
                 onPrivacyClick = { onMessage("개인정보 처리방침 화면 연결 예정") },
                 loadingAction = loadingAction,
-                errorMessage = errorMessage,
             )
+            errorMessage?.let { message ->
+                ErrorNoticePopup(
+                    title = "로그인하지 못했어요",
+                    message = message,
+                    retryLabel = "다시 시도하기",
+                    onRetry = if (failedAction == LoginAction.Google) googleLogin else guestLogin,
+                    secondaryLabel = "로그인 방법 다시 선택",
+                    onSecondary = { errorMessage = null },
+                    onClose = { errorMessage = null },
+                )
+            }
         }
         composable("game-board") {
             val context = LocalContext.current
@@ -120,20 +145,33 @@ fun Navigation(
             var showLogoutDialog by remember { mutableStateOf(false) }
             var signingOut by remember { mutableStateOf(false) }
             var logoutError by remember { mutableStateOf<String?>(null) }
-            var ready by remember { mutableStateOf(false) }
+            var profile by remember { mutableStateOf<UserProfile?>(null) }
+            var owned by remember { mutableStateOf(emptyList<OwnedCharacter>()) }
+            var inGame by remember { mutableStateOf(false) }
             var entryError by remember { mutableStateOf<String?>(null) }
             var attempt by remember { mutableIntStateOf(0) }
             LaunchedEffect(attempt) {
                 try {
                     val me = UserRepository.getMyProfile()
                     gameStore.bindUser(me.id)
-                    gameStore.start(me.selectedCharacterId ?: "CHEESE")
-                    ready = true
+                    owned = UserRepository.getOwnedCharacters(me.id)
+                    profile = me
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) { entryError = "사용자 정보를 불러오지 못했습니다. 다시 시도해 주세요." }
             }
             val gameUi by gameStore.state.collectAsState()
-            if (ready && gameUi.boundUserId != null) ServerGameBoardRoute(gameStore, onExit = {
+            val me = profile
+            if (me != null && !inGame) {
+                GameLobbyScreen(me.walletGold, owned, onMenuClick = {
+                    logoutError = null
+                    showLogoutDialog = true
+                }, onStart = { characterId ->
+                    if (gameUi.game?.status in setOf("FINISHED", "ABANDONED")) gameStore.startNewGame(characterId)
+                    else gameStore.start(characterId)
+                    inGame = true
+                })
+            }
+            if (me != null && inGame && gameUi.boundUserId != null) ServerGameBoardRoute(gameStore, onExit = {
                 navController.navigate("login") {
                     popUpTo(navController.graph.id) { inclusive = true }
                     launchSingleTop = true
@@ -141,50 +179,67 @@ fun Navigation(
             }, onMessage = onMessage, onLogout = {
                 logoutError = null
                 showLogoutDialog = true
+            }, onNewGame = {
+                inGame = false
+                attempt++
             })
-            if (!ready) {
+            if (me == null) {
                 androidx.compose.foundation.layout.Box(
                     androidx.compose.ui.Modifier.fillMaxSize(),
                     contentAlignment = androidx.compose.ui.Alignment.Center,
                 ) {
-                    if (entryError == null) androidx.compose.material3.CircularProgressIndicator()
-                    else AlertDialog(onDismissRequest = {}, title = { Text("게임 연결") },
-                        text = { Text(entryError.orEmpty()) },
-                        confirmButton = { TextButton(onClick = { entryError = null; attempt++ }) { Text("재시도") } },
-                        dismissButton = { TextButton(onClick = {
+                    if (entryError == null) FinPopLoadingScreen("대기방 정보를 불러오고 있어요.")
+                    else ErrorNoticePopup(
+                        title = "대기방을 불러오지 못했어요",
+                        message = entryError.orEmpty(),
+                        retryLabel = "다시 시도하기",
+                        onRetry = { entryError = null; attempt++ },
+                        secondaryLabel = "로그인 화면으로",
+                        onSecondary = {
                             navController.navigate("login") { popUpTo("game-board") { inclusive = true } }
-                        }) { Text("로그인 화면으로") } })
+                        },
+                    )
                 }
             }
             if (showLogoutDialog) {
-                AlertDialog(
-                    onDismissRequest = { if (!signingOut) showLogoutDialog = false },
-                    title = { Text("로그아웃") },
-                    text = { Text(logoutError ?: "로그아웃할까요?\n게스트 계정은 로그아웃 후 다시 접근하지 못할 수 있습니다.") },
-                    confirmButton = {
-                        TextButton(enabled = !signingOut, onClick = {
-                            signingOut = true
-                            logoutError = null
-                            scope.launch {
-                                try {
-                                    AuthRepository.signOut(context)
-                                    gameStore.clearUser()
-                                    showLogoutDialog = false
-                                    navController.navigate("login") {
-                                        popUpTo(navController.graph.id) { inclusive = true }
-                                        launchSingleTop = true
-                                    }
-                                    onMessage("로그아웃했어요")
-                                } catch (cancelled: CancellationException) { throw cancelled }
-                                catch (_: Exception) { logoutError = "로그아웃에 실패했습니다. 다시 시도해 주세요." }
-                                finally { signingOut = false }
+                val signOut: () -> Unit = {
+                    signingOut = true
+                    logoutError = null
+                    scope.launch {
+                        try {
+                            AuthRepository.signOut(context)
+                            gameStore.clearUser()
+                            showLogoutDialog = false
+                            navController.navigate("login") {
+                                popUpTo(navController.graph.id) { inclusive = true }
+                                launchSingleTop = true
                             }
-                        }) { Text(if (signingOut) "로그아웃 중…" else "로그아웃") }
-                    },
-                    dismissButton = {
-                        TextButton(enabled = !signingOut, onClick = { showLogoutDialog = false }) { Text("취소") }
-                    },
-                )
+                            onMessage("로그아웃했어요")
+                        } catch (cancelled: CancellationException) { throw cancelled }
+                        catch (_: Exception) { logoutError = "로그아웃에 실패했습니다. 다시 시도해 주세요." }
+                        finally { signingOut = false }
+                    }
+                }
+                val error = logoutError
+                if (error != null) {
+                    ErrorNoticePopup(
+                        title = "로그아웃하지 못했어요",
+                        message = error,
+                        retryLabel = "로그아웃 다시 시도",
+                        onRetry = signOut,
+                        secondaryLabel = "취소",
+                        onSecondary = { showLogoutDialog = false },
+                        onClose = { showLogoutDialog = false },
+                    )
+                } else {
+                    val close = { showLogoutDialog = false }
+                    TicketDialog("로그아웃", onClose = close.takeUnless { signingOut }) {
+                        TicketMessage("로그아웃할까요?\n게스트 계정은 로그아웃 후 다시 접근하지 못할 수 있습니다.")
+                        TicketAction(if (signingOut) "로그아웃 중…" else "로그아웃", signOut,
+                            primary = true, enabled = !signingOut)
+                        TicketAction("취소", close, enabled = !signingOut)
+                    }
+                }
             }
         }
     }

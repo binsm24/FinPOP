@@ -1,17 +1,20 @@
 package com.finpop.app.feature.quiz
 
+import com.finpop.app.ui.component.PopupTicketFrame
+import com.finpop.app.ui.component.TicketBlue
+import com.finpop.app.ui.component.TicketInk
+import com.finpop.app.ui.component.TicketLine
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -19,13 +22,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -256,20 +257,14 @@ internal fun TileQuizPopup(
 
 @Composable
 internal fun QuizTicket(title: String, collapsed: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
-    val shape = RoundedCornerShape(8.dp)
     Box(
         Modifier.fillMaxSize().background(if (collapsed) Color.Transparent else Ink.copy(alpha = 0.58f))
             .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
             .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = if (collapsed) Alignment.TopCenter else Alignment.Center,
     ) {
-        Column(
-            Modifier.widthIn(max = 410.dp).fillMaxWidth().shadow(14.dp, shape).clip(shape)
-                .background(Paper).border(2.dp, Ink, shape)
-                .verticalScroll(rememberScrollState())
-                .semantics { paneTitle = title },
-            content = content,
-        )
+        PopupTicketFrame(title, Modifier.widthIn(max = 348.dp).fillMaxWidth(),
+            showNotches = !collapsed, content = content)
     }
 }
 
@@ -440,10 +435,11 @@ private fun AnswerRow(choice: ServerChoice, selected: Boolean, onSelect: (() -> 
 
 @Composable
 internal fun QuizButton(
-    text: String, filled: Boolean, enabled: Boolean = true, accent: Color = Blue, onClick: () -> Unit,
+    text: String, filled: Boolean, enabled: Boolean = true, accent: Color = TicketBlue, onClick: () -> Unit,
 ) {
     val background = if (filled && enabled) accent else Tint
     Text(text, Modifier.fillMaxWidth().clip(Corners).background(background)
+        .border(1.dp, if (filled && enabled) TicketInk else TicketLine, Corners)
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
         .padding(horizontal = 8.dp, vertical = if (filled) 13.dp else 10.dp),
         color = if (filled && enabled) Color.White else Muted,
@@ -507,7 +503,7 @@ internal fun EventTicket(
     subtitle: String,
     stamp: String,
     onClose: () -> Unit,
-    headerColor: Color = Color(0xFF0633A3),
+    headerColor: Color = TicketBlue,
     icon: String = "key",
     iconBackground: Color = Gold,
     iconColor: Color = Ink,
@@ -538,7 +534,7 @@ internal fun EventTicket(
                 Modifier.size(42.dp).clickable(role = Role.Button, onClickLabel = "닫기", onClick = onClose),
                 contentAlignment = Alignment.Center,
             ) {
-                Box(Modifier.size(29.dp).background(Color.White, CircleShape), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(32.dp).background(Color.White, Corners), contentAlignment = Alignment.Center) {
                     Text("×", color = Ink, fontWeight = FontWeight.Bold, fontSize = 20.sp)
                 }
             }

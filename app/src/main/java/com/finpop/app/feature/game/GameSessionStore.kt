@@ -80,9 +80,10 @@ class GameSessionStore(
         put("mode", "AI"); put("characterId", character)
     })
 
-    fun startNewGame() {
+    fun startNewGame(characterId: String = character) {
         if (state.value.busy || state.value.pending != null ||
             state.value.game?.status !in setOf("FINISHED", "ABANDONED")) return
+        character = characterId
         perform(createCommand(), reset = true)
     }
 
