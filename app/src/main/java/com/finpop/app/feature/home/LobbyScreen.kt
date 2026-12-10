@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -46,6 +45,9 @@ import com.finpop.app.data.lobby.LobbyCharacter
 import com.finpop.app.R
 import com.finpop.app.ui.FinPopColors
 import com.finpop.app.ui.component.MainAppBar
+import com.finpop.app.ui.component.TicketAction
+import com.finpop.app.ui.component.TicketDialog
+import com.finpop.app.ui.component.TicketMessage
 
 private val Ink = FinPopColors.Ink
 private val Muted = FinPopColors.Muted
@@ -172,17 +174,14 @@ fun LobbyScreen(
     }
 
     if (confirmNewGame) {
-        AlertDialog(
-            onDismissRequest = { confirmNewGame = false },
-            title = { Text("새 게임 시작") },
-            text = { Text("진행 중인 대결을 포기하고 새로 시작할까요?\n포기한 대결은 포인트와 완료 횟수에 반영되지 않아요.") },
-            confirmButton = {
-                TextButton(onClick = { confirmNewGame = false; onStartGame() }) { Text("포기하고 시작") }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmNewGame = false }) { Text("취소") }
-            },
-        )
+        TicketDialog("새 게임 시작", onClose = { confirmNewGame = false }, dismissOnClickOutside = true) {
+            TicketMessage("진행 중인 대결을 포기하고 새로 시작할까요?\n포기한 대결은 포인트와 완료 횟수에 반영되지 않아요.")
+            TicketAction("포기하고 시작", primary = true, onClick = {
+                confirmNewGame = false
+                onStartGame()
+            })
+            TicketAction("취소", onClick = { confirmNewGame = false })
+        }
     }
 }
 

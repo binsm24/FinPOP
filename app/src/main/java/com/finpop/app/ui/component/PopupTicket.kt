@@ -58,11 +58,12 @@ internal fun TicketDialog(
     title: String,
     onClose: (() -> Unit)? = null,
     headerColor: Color = TicketBlue,
+    dismissOnClickOutside: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Dialog(
         onDismissRequest = { onClose?.invoke() },
-        properties = DialogProperties(dismissOnBackPress = onClose != null, dismissOnClickOutside = false,
+        properties = DialogProperties(dismissOnBackPress = onClose != null, dismissOnClickOutside = onClose != null && dismissOnClickOutside,
             usePlatformDefaultWidth = false),
     ) {
         Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 20.dp), contentAlignment = Alignment.Center) {
