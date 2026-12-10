@@ -5,9 +5,11 @@
 
     <application
         android:allowBackup="false"
+        android:icon="@mipmap/finpop_launcher"
+        android:roundIcon="@mipmap/finpop_launcher"
         android:label="FinPOP"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        android:theme="@style/Theme.FinPOP">
         <activity
             android:name=".MainActivity"
             android:exported="true">

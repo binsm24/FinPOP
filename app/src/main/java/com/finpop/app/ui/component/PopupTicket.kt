@@ -1,5 +1,6 @@
 package com.finpop.app.ui.component
 
+import com.finpop.app.ui.FinPopColors
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,10 +26,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
-internal val TicketBlue = Color(0xFF1D4ED8)
-internal val TicketInk = Color(0xFF0F172A)
-internal val TicketLine = Color(0xFFCBD5FA)
-internal val TicketPaper = Color(0xFFF6F8FA)
+internal val TicketBlue = FinPopColors.Blue
+internal val TicketInk = FinPopColors.Ink
+internal val TicketLine = FinPopColors.Line
+internal val TicketPaper = FinPopColors.PaleBlue
 internal val TicketCorner = RoundedCornerShape(8.dp)
 private val ActionCorner = RoundedCornerShape(5.dp)
 
@@ -39,7 +40,7 @@ internal fun PopupTicketFrame(
     showNotches: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Box(modifier.shadow(14.dp, TicketCorner).clip(TicketCorner).background(Color.White)
+    Box(modifier.shadow(14.dp, TicketCorner).clip(TicketCorner).background(FinPopColors.Cream)
         .semantics { paneTitle = title }) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), content = content)
         if (showNotches) Canvas(Modifier.matchParentSize()) {
@@ -70,10 +71,10 @@ internal fun TicketDialog(
                     Modifier.fillMaxWidth().background(headerColor).heightIn(min = 54.dp).padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(title, Modifier.weight(1f), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(title, Modifier.weight(1f), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
                     if (onClose != null) IconButton(onClick = onClose, modifier = Modifier.semantics { contentDescription = "닫기" }) {
-                        Box(Modifier.size(32.dp).background(Color.White, ActionCorner), contentAlignment = Alignment.Center) {
-                            Text("×", color = TicketInk, fontSize = 23.sp)
+                        Box(Modifier.size(32.dp).background(FinPopColors.Cream, ActionCorner), contentAlignment = Alignment.Center) {
+                            Text("×", color = TicketInk, fontSize = 25.sp)
                         }
                     }
                 }
@@ -98,7 +99,7 @@ internal fun TicketMessage(message: String) {
     Text(
         message, Modifier.fillMaxWidth().background(TicketPaper, ActionCorner)
             .border(1.dp, TicketLine, ActionCorner).padding(12.dp),
-        color = TicketInk, fontSize = 15.sp, lineHeight = 23.sp,
+        color = TicketInk, fontSize = 17.sp, lineHeight = 25.sp,
     )
 }
 
@@ -119,7 +120,7 @@ internal fun TicketAction(
             onClick = onClick, modifier = modifier.shadow(2.dp, ActionCorner).border(2.dp, outline, ActionCorner),
             enabled = enabled, shape = ActionCorner,
             colors = ButtonDefaults.buttonColors(containerColor = if (danger) tint else TicketBlue, contentColor = Color.White),
-        ) { Text(label, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold) }
+        ) { Text(label, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold) }
     } else {
         TextButton(
             onClick = onClick, modifier = modifier.border(1.dp, outline, ActionCorner),
@@ -128,9 +129,9 @@ internal fun TicketAction(
         ) {
             if (symbol != null) {
                 Text(symbol, Modifier.padding(end = 10.dp))
-                Text(label, Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                Text(label, Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Text("›")
-            } else Text(label, fontWeight = FontWeight.Bold)
+            } else Text(label, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         }
     }
 }

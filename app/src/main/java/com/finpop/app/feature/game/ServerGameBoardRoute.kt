@@ -40,6 +40,7 @@ fun ServerGameBoardRoute(store: GameSessionStore, onExit: () -> Unit, onMessage:
     }
     val ui by store.state.collectAsState()
     val game = ui.game
+    var loadingFinished by remember(store) { mutableStateOf(game != null) }
     var goldenNow by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val goldenEvent = game?.pendingEvent
     LaunchedEffect(goldenEvent?.eventInstanceId, goldenEvent?.deadlineAt, ui.foreground, ui.busy, ui.error, game?.status) {
@@ -89,7 +90,7 @@ fun ServerGameBoardRoute(store: GameSessionStore, onExit: () -> Unit, onMessage:
             store.tickInitiative()
         }
     }
-    if (game?.phase == "FINISHED" && !hideFinished && !ui.busy && ui.error == null) {
+    if (loadingFinished && game?.phase == "FINISHED" && !hideFinished && !ui.busy && ui.error == null) {
         GameResultScreen(
             game = game,
             onLobby = { hideFinished = true; onNewGame() },
@@ -100,10 +101,12 @@ fun ServerGameBoardRoute(store: GameSessionStore, onExit: () -> Unit, onMessage:
     BackHandler {
         if (game?.phase == "FINISHED") hideFinished = false else showMenu = true
     }
-    if (game == null) {
+    if (game == null || !loadingFinished) {
         if (ui.error == null) {
             FinPopLoadingScreen(
                 message = if (ui.recovering) "저장된 대결을 확인하고 있어요." else "AI 대결을 준비하고 있어요.",
+                ready = game != null,
+                onFinished = { loadingFinished = true },
                 onExit = onExit,
             )
         }

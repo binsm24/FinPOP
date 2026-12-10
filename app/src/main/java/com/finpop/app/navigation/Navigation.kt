@@ -57,21 +57,32 @@ fun Navigation(
         composable("splash") { entry ->
             var hasSession by remember { mutableStateOf<Boolean?>(null) }
             var splashFinished by remember { mutableStateOf(false) }
+            var loadingFinished by remember { mutableStateOf(false) }
             LaunchedEffect(entry) {
                 hasSession = try { AuthRepository.hasSession() }
                 catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) { false }
             }
-            LaunchedEffect(splashFinished, hasSession) {
-                if (splashFinished && hasSession != null && navController.currentBackStackEntry == entry) {
+            LaunchedEffect(loadingFinished, hasSession) {
+                if (loadingFinished && hasSession != null && navController.currentBackStackEntry == entry) {
                     navController.navigate(if (hasSession == true) "game-board" else "login") {
                         popUpTo("splash") { inclusive = true }
                         launchSingleTop = true
                     }
                 }
             }
-            if (!splashFinished) SplashScreen(onEnter = { splashFinished = true })
-            else FinPopLoadingScreen("로그인 상태를 확인하고 있어요.")
+            if (!splashFinished) {
+                SplashScreen(onEnter = {
+                    loadingFinished = hasSession != null
+                    splashFinished = true
+                })
+            } else if (!loadingFinished) {
+                FinPopLoadingScreen(
+                    message = "로그인 상태를 확인하고 있어요.",
+                    ready = hasSession != null,
+                    onFinished = { loadingFinished = true },
+                )
+            }
         }
         composable("login") {
             // 로그인 진행 상태 (로딩 중인 버튼, 에러 메시지)
@@ -150,6 +161,7 @@ fun Navigation(
             var inGame by remember { mutableStateOf(false) }
             var entryError by remember { mutableStateOf<String?>(null) }
             var attempt by remember { mutableIntStateOf(0) }
+            var loadingFinished by remember(attempt) { mutableStateOf(profile != null) }
             LaunchedEffect(attempt) {
                 try {
                     val me = UserRepository.getMyProfile()
@@ -161,7 +173,7 @@ fun Navigation(
             }
             val gameUi by gameStore.state.collectAsState()
             val me = profile
-            if (me != null && !inGame) {
+            if (me != null && loadingFinished && !inGame) {
                 GameLobbyScreen(me.walletGold, owned, onMenuClick = {
                     logoutError = null
                     showLogoutDialog = true
@@ -171,7 +183,7 @@ fun Navigation(
                     inGame = true
                 })
             }
-            if (me != null && inGame && gameUi.boundUserId != null) ServerGameBoardRoute(gameStore, onExit = {
+            if (me != null && loadingFinished && inGame && gameUi.boundUserId != null) ServerGameBoardRoute(gameStore, onExit = {
                 navController.navigate("login") {
                     popUpTo(navController.graph.id) { inclusive = true }
                     launchSingleTop = true
@@ -183,12 +195,16 @@ fun Navigation(
                 inGame = false
                 attempt++
             })
-            if (me == null) {
+            if (!loadingFinished) {
                 androidx.compose.foundation.layout.Box(
                     androidx.compose.ui.Modifier.fillMaxSize(),
                     contentAlignment = androidx.compose.ui.Alignment.Center,
                 ) {
-                    if (entryError == null) FinPopLoadingScreen("대기방 정보를 불러오고 있어요.")
+                    if (entryError == null) FinPopLoadingScreen(
+                        message = "대기방 정보를 불러오고 있어요.",
+                        ready = me != null,
+                        onFinished = { loadingFinished = true },
+                    )
                     else ErrorNoticePopup(
                         title = "대기방을 불러오지 못했어요",
                         message = entryError.orEmpty(),

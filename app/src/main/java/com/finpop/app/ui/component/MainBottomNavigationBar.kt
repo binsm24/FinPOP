@@ -1,5 +1,6 @@
 package com.finpop.app.ui.component
 
+import com.finpop.app.ui.FinPopColors
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -13,7 +14,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -30,9 +30,9 @@ fun MainBottomNavigationBar(
     onTabSelected: (MainTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val ink = Color(0xFF0F172A)
-    val blue = Color(0xFF1D4ED8)
-    Column(modifier.fillMaxWidth().background(Color.White)) {
+    val ink = FinPopColors.Ink
+    val blue = FinPopColors.Blue
+    Column(modifier.fillMaxWidth().background(FinPopColors.Cream)) {
         Box(Modifier.fillMaxWidth().height(25.dp), contentAlignment = Alignment.Center) {
             Canvas(Modifier.matchParentSize()) {
                 drawLine(ink, Offset(0f, 4.dp.toPx()), Offset(size.width, 4.dp.toPx()), 1.dp.toPx())
@@ -42,16 +42,16 @@ fun MainBottomNavigationBar(
                 drawCircle(ink, 6.dp.toPx(), Offset(0f, 4.dp.toPx()))
                 drawCircle(ink, 6.dp.toPx(), Offset(size.width, 4.dp.toPx()))
             }
-            Text("✂ TEAR HERE   │   NO. 2026-TICKET-01", Modifier.background(Color.White).padding(horizontal = 5.dp),
+            Text("✂ TEAR HERE   │   NO. 2026-TICKET-01", Modifier.background(FinPopColors.Cream).padding(horizontal = 5.dp),
                 color = ink, fontSize = 8.sp, fontWeight = FontWeight.Bold)
         }
         Row(Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             MainTab.entries.forEach { tab ->
                 val selected = tab == selectedTab
-                val tint = if (selected) blue else Color(0xFF475569)
+                val tint = if (selected) FinPopColors.Cream else FinPopColors.DeepBlue
                 Column(Modifier.weight(1f).heightIn(min = 58.dp)
-                    .background(if (selected) Color(0xFFEEF2FF) else Color(0xFFF8FAFC), RoundedCornerShape(2.dp))
-                    .border(1.dp, if (selected) ink else Color(0xFFCBD5E1), RoundedCornerShape(2.dp))
+                    .background(if (selected) blue else FinPopColors.LightBlue, RoundedCornerShape(2.dp))
+                    .border(1.dp, if (selected) blue else FinPopColors.Line, RoundedCornerShape(2.dp))
                     .selectable(selected = selected, role = Role.Tab, onClick = { onTabSelected(tab) })
                     .padding(vertical = 8.dp, horizontal = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -71,7 +71,7 @@ fun MainBottomNavigationBar(
             }
             Text(" *FIN-GAME*", color = ink, fontSize = 8.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
-            Text("SEC: B // ROW 04", color = Color(0xFF475569), fontSize = 8.sp)
+            Text("SEC: B // ROW 04", color = FinPopColors.Muted, fontSize = 8.sp)
         }
     }
 }

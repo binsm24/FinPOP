@@ -1,5 +1,6 @@
 package com.finpop.app.feature.auth
 
+import com.finpop.app.ui.FinPopColors
 import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.compose.foundation.BorderStroke
@@ -31,9 +32,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val Paper = Color(0xFFFAF8FF)
-private val Ink = Color(0xFF0F172A)
-private val Muted = Color(0xFF475569)
+private val Paper = FinPopColors.Cream
+private val Ink = FinPopColors.Ink
+private val Muted = FinPopColors.Muted
 
 enum class LoginAction { Google, Guest }
 
@@ -78,7 +79,7 @@ fun LoginScreen(
                     label = "Google 계정으로 계속하기", loadingLabel = "Google 인증 연결 중…",
                     loading = loadingAction == LoginAction.Google,
                     enabled = loadingAction == null, onClick = onGoogleLogin,
-                    background = Color.White, border = Color(0xFFDCDCE8),
+                    background = Color.White, border = FinPopColors.Line,
                     icon = { GoogleMark() },
                 )
                 Spacer(Modifier.height(12.dp))
@@ -86,7 +87,7 @@ fun LoginScreen(
                     label = "게스트로 시작하기", loadingLabel = "게스트로 연결 중…",
                     loading = loadingAction == LoginAction.Guest,
                     enabled = loadingAction == null, onClick = onGuestLogin,
-                    background = Color(0xFFF2F3FF), border = Color(0xFFE0E2F2),
+                    background = FinPopColors.LightBlue, border = FinPopColors.Line,
                     icon = { GamepadMark() },
                 )
                 if (!errorMessage.isNullOrBlank()) {
@@ -135,7 +136,7 @@ private fun LoginButton(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
     ) {
         if (loading) {
-            CircularProgressIndicator(Modifier.size(20.dp), color = Color(0xFF2563EB),
+            CircularProgressIndicator(Modifier.size(20.dp), color = FinPopColors.Blue,
                 strokeWidth = 2.dp)
         } else {
             icon()
@@ -175,7 +176,7 @@ private fun FinPopLogo(modifier: Modifier = Modifier) {
                 drawLine(Ink, Offset(centers[i] - halfWidth, 102f),
                     Offset(centers[i] + halfWidth, 102f), 4f, StrokeCap.Round)
             }
-            drawLine(Color(0xFFE2E8F0), Offset(121f, 66f), Offset(121f, 101f), 2f)
+            drawLine(FinPopColors.LightBlue, Offset(121f, 66f), Offset(121f, 101f), 2f)
         }
     }
 }

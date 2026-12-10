@@ -1,5 +1,6 @@
 package com.finpop.app.feature.game
 
+import com.finpop.app.ui.FinPopColors
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
@@ -27,10 +28,10 @@ import com.finpop.app.feature.quiz.QuizTicket
 import kotlinx.coroutines.delay
 import kotlin.random.Random
 
-private val Blue = Color(0xFF1D4ED8)
+private val Blue = FinPopColors.Blue
 private val Red = Color(0xFFDC2626)
-private val Ink = Color(0xFF0F172A)
-private val Muted = Color(0xFF475569)
+private val Ink = FinPopColors.Ink
+private val Muted = FinPopColors.Muted
 
 @Composable
 internal fun TurnOrderPopup(onStart: (GameBoardPlayerId) -> Unit) {
@@ -87,10 +88,10 @@ internal fun TurnOrderTicket(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(9.dp),
         ) {
-            DiceFace(5, Modifier.size(37.dp).background(Color.White, RoundedCornerShape(5.dp)).padding(7.dp), Blue)
+            DiceFace(5, Modifier.size(37.dp).background(FinPopColors.Cream, RoundedCornerShape(5.dp)).padding(7.dp), Blue)
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("선공 결정", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Black)
-                Text("TURN ORDER PASS // NO. 01", color = Color(0xFFDBEAFE), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("선공 결정", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Black)
+                Text("TURN ORDER PASS // NO. 01", color = Color(0xFFDBEAFE), fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
         }
         Column(
@@ -98,28 +99,28 @@ internal fun TurnOrderTicket(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(11.dp),
         ) {
-            Text("✂   – – – – – – – – – – – – – – – –   ✂", color = Color(0xFF94A3B8), fontSize = 11.sp)
-            Text(title, color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
+            Text("✂   – – – – – – – – – – – – – – – –   ✂", color = Color(0xFF94A3B8), fontSize = 13.sp)
+            Text(title, color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
             Text(
                 when {
                     tied -> "두 주사위를 다시 굴립니다."
                     winner != null -> "더 높은 눈이 나온 쪽이 첫 턴을 시작합니다."
                     else -> "플레이어와 AI의 주사위를 굴리고 있어요."
                 },
-                color = Muted, fontSize = 12.sp, textAlign = TextAlign.Center,
+                color = Muted, fontSize = 14.sp, textAlign = TextAlign.Center,
             )
             Row(
-                Modifier.fillMaxWidth().background(Color(0xFFF1F5F9), RoundedCornerShape(8.dp)).padding(8.dp),
+                Modifier.fillMaxWidth().background(FinPopColors.PaleBlue, RoundedCornerShape(8.dp)).padding(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 TurnOrderCard("나", playerDie, Blue, rolling, winner?.let { it == GameBoardPlayerId.P1 }, Modifier.weight(1f))
                 Text("VS", Modifier.background(Ink, CircleShape).padding(7.dp),
-                    color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                    color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black)
                 TurnOrderCard("AI 뱅커", aiDie, Red, rolling, winner?.let { it == GameBoardPlayerId.P2 }, Modifier.weight(1f))
             }
-            if (winner != null && rerolls > 0) Text("동률로 ${rerolls}회 다시 굴렸습니다.", color = Muted, fontSize = 12.sp)
-            if (winner != null && seconds != null) Text("${seconds}초 후 자동으로 시작합니다.", color = Muted, fontSize = 12.sp)
+            if (winner != null && rerolls > 0) Text("동률로 ${rerolls}회 다시 굴렸습니다.", color = Muted, fontSize = 14.sp)
+            if (winner != null && seconds != null) Text("${seconds}초 후 자동으로 시작합니다.", color = Muted, fontSize = 14.sp)
             Button(
                 onClick = onStart,
                 enabled = winner != null && enabled,
@@ -131,12 +132,12 @@ internal fun TurnOrderTicket(
             }
         }
         Column(
-            Modifier.fillMaxWidth().background(Color(0xFFF1F5F9)).padding(10.dp),
+            Modifier.fillMaxWidth().background(FinPopColors.PaleBlue).padding(10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             Barcode(Modifier.width(190.dp).height(26.dp))
-            if (winner != null) Text("STATUS: CONFIRMED", color = Color(0xFF047857), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            if (winner != null) Text("STATUS: CONFIRMED", color = Color(0xFF047857), fontSize = 10.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -156,11 +157,11 @@ private fun TurnOrderCard(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(name, color = Ink, fontWeight = FontWeight.Black, fontSize = 14.sp)
+        Text(name, color = Ink, fontWeight = FontWeight.Black, fontSize = 16.sp)
         DiceFace(
             face,
             Modifier.size(56.dp).graphicsLayer { rotationZ = if (rolling) (face - 3) * 6f else 0f }
-                .shadow(3.dp, shape).background(Color.White, shape).padding(5.dp),
+                .shadow(3.dp, shape).background(FinPopColors.Cream, shape).padding(5.dp),
             dotColor = accent,
         )
         Text(
@@ -170,7 +171,7 @@ private fun TurnOrderCard(
                 null -> if (rolling) "굴리는 중" else "${face}점"
             },
             Modifier.background(if (won == true) accent else Muted, shape).padding(horizontal = 6.dp, vertical = 4.dp),
-            color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+            color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
         )
     }
 }

@@ -1,5 +1,6 @@
 package com.finpop.app.feature.splash
 
+import com.finpop.app.ui.FinPopColors
 import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.compose.animation.core.*
@@ -37,9 +38,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
 
-private val Paper = Color(0xFFFAF8FF)
+private val Paper = FinPopColors.Cream
 private val Outline = Color(0xFF18181B)
-private val Blue = Color(0xFF1D4ED8)
+private val Blue = FinPopColors.Blue
 private val Gold = Color(0xFFFBBF24)
 private val Amber = Color(0xFFF59E0B)
 private val Coral = Color(0xFFFF5A43)
