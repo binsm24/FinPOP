@@ -1,5 +1,6 @@
 package com.finpop.app.feature.quiz
 
+import com.finpop.app.ui.FinPopColors
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -24,11 +25,11 @@ import androidx.compose.ui.unit.sp
 import com.finpop.app.feature.game.QuizTile
 import com.finpop.app.feature.game.quizTile
 
-private val Blue = Color(0xFF1D4ED8)
-private val Ink = Color(0xFF0F172A)
-private val Muted = Color(0xFF475569)
+private val Blue = FinPopColors.Blue
+private val Ink = FinPopColors.Ink
+private val Muted = FinPopColors.Muted
 private val Coral = Color(0xFFB91C1C)
-private val Line = Color(0xFFD8E1ED)
+private val Line = FinPopColors.Line
 private val CardShape = RoundedCornerShape(5.dp)
 private const val TerritoriesPerPage = 3
 
@@ -53,17 +54,17 @@ internal fun TerritorySeizurePopup(
         showClose = allowClose && territories.isNotEmpty(),
         stampCaption = "FINPOP AUTHENTIC STAMP // 1-USE ONLY",
     ) {
-        Text(if (returning) "내 영토 반납" else "상대 영토 강제 인수", color = Ink, fontSize = 22.sp, fontWeight = FontWeight.Black)
+        Text(if (returning) "내 영토 반납" else "상대 영토 강제 인수", color = Ink, fontSize = 24.sp, fontWeight = FontWeight.Black)
         Text(if (returning) "내 금융 거점 중 1곳을 선택하여 환급 없이 반납합니다." else "황금열쇠 찬스! 상대방이 소유한 금융 거점 중 1곳을 선택하여 무료로 내 소유로 전환합니다.",
-            color = Muted, fontSize = 13.sp)
-        if (seconds != null) Text("남은 시간: ${seconds}초 · 시간 초과 시 서버 자동 선택", color = Muted, fontSize = 12.sp)
+            color = Muted, fontSize = 15.sp)
+        if (seconds != null) Text("남은 시간: ${seconds}초 · 시간 초과 시 서버 자동 선택", color = Muted, fontSize = 14.sp)
         if (pages.isEmpty()) {
             Box(
                 Modifier.fillMaxWidth().heightIn(min = 110.dp)
-                    .background(Color(0xFFF0F1FE), CardShape).border(1.dp, Line, CardShape),
+                    .background(FinPopColors.PaleBlue, CardShape).border(1.dp, Line, CardShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("영토 없음", color = Muted, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text("영토 없음", color = Muted, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             }
         } else {
             val pager = rememberPagerState { pages.size }
@@ -72,9 +73,9 @@ internal fun TerritorySeizurePopup(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("인수 가능한 거점 (SELECT 1)", color = Ink, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text("인수 가능한 거점 (SELECT 1)", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 if (pages.size > 1) {
-                    Text("↔ ${pager.currentPage + 1} / ${pages.size}", color = Blue, fontSize = 11.sp,
+                    Text("↔ ${pager.currentPage + 1} / ${pages.size}", color = Blue, fontSize = 13.sp,
                         fontWeight = FontWeight.Bold)
                 }
             }
@@ -111,19 +112,19 @@ internal fun TerritorySeizurePopup(
 private fun TerritoryCard(tile: QuizTile, selected: Boolean, onSelect: () -> Unit, modifier: Modifier, enabled: Boolean, returning: Boolean) {
     val accent = if (selected) Blue else Ink
     Column(
-        modifier.shadow(3.dp, CardShape).background(if (selected) Color(0xFFE7EDFF) else Color.White, CardShape)
+        modifier.shadow(3.dp, CardShape).background(if (selected) FinPopColors.LightBlue else FinPopColors.Cream, CardShape)
             .border(2.dp, accent, CardShape)
             .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onSelect)
             .padding(horizontal = 6.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("#${tile.number}", color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            Text(if (returning) "나" else "AI", color = Coral, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text("#${tile.number}", color = accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text(if (returning) "나" else "AI", color = Coral, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
         Text(if (selected) "✓ 선택됨" else "ASSET DEED",
-            color = if (selected) Blue else Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-        Text(tile.title, color = accent, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+            color = if (selected) Blue else Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Text(tile.title, color = accent, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
         Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
         TerritoryAmount("통행료", tile.toll, Coral)
         TerritoryAmount("매입가", tile.price, Ink)
@@ -133,8 +134,8 @@ private fun TerritoryCard(tile: QuizTile, selected: Boolean, onSelect: () -> Uni
 @Composable
 private fun TerritoryAmount(label: String, amount: Int, color: Color) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, color = Muted, fontSize = 10.sp)
-        Text("${amount}G", color = color, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = Muted, fontSize = 11.sp)
+        Text("${amount}G", color = color, fontSize = 11.sp, fontWeight = FontWeight.Bold)
     }
 }
 

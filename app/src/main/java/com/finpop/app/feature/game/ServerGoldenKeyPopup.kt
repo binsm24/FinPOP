@@ -1,9 +1,9 @@
 package com.finpop.app.feature.game
 
+import com.finpop.app.ui.FinPopColors
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.finpop.app.feature.quiz.EventTicket
@@ -46,7 +46,7 @@ internal fun ServerGoldenKeyPopup(state: GameGoldenKeyUiState, actions: GameGold
     val confirm = { if (state.canConfirm) actions.confirmResult() }
     EventTicket(title = "황금열쇠", subtitle = "SPECIAL MARKET PASS NO. 704",
         stamp = "*GOLD-KEY-2026*", onClose = confirm, showClose = state.canConfirm) {
-        Text(title, fontSize = 22.sp, fontWeight = FontWeight.Black)
+        Text(title, fontSize = 24.sp, fontWeight = FontWeight.Black)
         Text(if ((pending?.playerId ?: result?.playerId) == "P2") "AI의 이벤트" else "나의 이벤트")
         if (pending != null) {
             Text("서버가 이벤트를 처리하고 있습니다.")
@@ -59,8 +59,8 @@ internal fun ServerGoldenKeyPopup(state: GameGoldenKeyUiState, actions: GameGold
                 result.eventType == "MOVE_ISLAND" -> Text("무인도로 이동했습니다.")
                 result.eventType == "MOVE_START" -> Text("출발로 이동했습니다.")
             }
-            if (result.amount != 0) Text("+${result.amount}G", color = Color(0xFF1D4ED8),
-                fontSize = 30.sp, fontWeight = FontWeight.Black)
+            if (result.amount != 0) Text("+${result.amount}G", color = FinPopColors.Blue,
+                fontSize = 32.sp, fontWeight = FontWeight.Black)
             QuizButton("확인하고 계속하기", filled = true, enabled = state.canConfirm, onClick = confirm)
         }
     }

@@ -29,7 +29,6 @@ import com.finpop.app.feature.home.LobbyScreen
 import com.finpop.app.data.user.UserRepository
 import com.finpop.app.feature.auth.LoginAction
 import com.finpop.app.feature.auth.LoginScreen
-import com.finpop.app.feature.game.GameLobbyScreen
 import com.finpop.app.feature.game.GameSessionStore
 import com.finpop.app.feature.game.ServerGameBoardRoute
 import com.finpop.app.feature.splash.SplashScreen
@@ -179,6 +178,7 @@ fun Navigation(
             }
             LobbyScreen(
                 nickname = profile?.nickname.orEmpty(),
+                walletGold = profile?.walletGold,
                 userLevel = profile?.userLevel ?: 1,
                 characters = characters,
                 selectedCharacterId = selectedCharacter,

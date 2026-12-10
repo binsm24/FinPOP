@@ -1,11 +1,13 @@
 package com.finpop.app.ui.component
 
+import com.finpop.app.ui.FinPopColors
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -20,9 +22,12 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -30,29 +35,45 @@ import androidx.compose.ui.unit.sp
 @Composable
 fun MainAppBar(
     title: String,
-    onMenuClick: () -> Unit,
+    onMenuClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
-    leadingIcon: @Composable () -> Unit = { MainChromeIcon("dice", Color(0xFF1D4ED8)) },
+    titleSize: TextUnit = 20.sp,
+    iconSize: Dp = 22.dp,
+    fitTitleToWidth: Boolean = false,
+    leadingIcon: @Composable () -> Unit = { MainChromeIcon("dice", FinPopColors.Blue, Modifier.size(iconSize)) },
 ) {
-    val blue = Color(0xFF1D4ED8)
-    val ink = Color(0xFF0F172A)
+    val blue = FinPopColors.Blue
+    val ink = FinPopColors.Ink
+    val iconBoxSize = iconSize + 10.dp
+    val menuTargetSize = maxOf(48.dp, iconBoxSize + 12.dp)
     Column(modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().background(blue).heightIn(min = 56.dp)
+        Row(Modifier.fillMaxWidth().background(blue).heightIn(min = 87.dp)
             .padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(32.dp).drawBehind {
+            Box(Modifier.size(iconBoxSize).drawBehind {
                 drawRect(ink, Offset(2.dp.toPx(), 2.dp.toPx()))
-            }.background(Color.White).border(1.5.dp, ink), contentAlignment = Alignment.Center) {
+            }.background(FinPopColors.Cream).border(1.5.dp, ink), contentAlignment = Alignment.Center) {
                 leadingIcon()
             }
             Spacer(Modifier.width(10.dp))
-            Text(title, Modifier.weight(1f), color = Color.White, fontSize = 20.sp,
-                fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            IconButton(onClick = onMenuClick,
-                modifier = Modifier.size(48.dp).semantics { contentDescription = "메뉴 열기" }) {
-                Box(Modifier.size(32.dp).drawBehind {
+            if (fitTitleToWidth) {
+                BoxWithConstraints(Modifier.weight(1f)) {
+                    val style = LocalTextStyle.current.copy(fontSize = titleSize, fontWeight = FontWeight.ExtraBold)
+                    val titleWidth = rememberTextMeasurer().measure(title, style, softWrap = false, maxLines = 1).size.width
+                    val room = constraints.maxWidth
+                    val scale = if (titleWidth > room) (room - 1).coerceAtLeast(1).toFloat() / titleWidth else 1f
+                    Text(title, color = Color.White, style = style.copy(fontSize = titleSize * scale),
+                        maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                }
+            } else {
+                Text(title, Modifier.weight(1f), color = Color.White, fontSize = titleSize, lineHeight = titleSize * 1.1f,
+                    fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (onMenuClick != null) IconButton(onClick = onMenuClick,
+                modifier = Modifier.size(menuTargetSize).semantics { contentDescription = "메뉴 열기" }) {
+                Box(Modifier.size(iconBoxSize).drawBehind {
                     drawRect(ink, Offset(2.dp.toPx(), 2.dp.toPx()))
-                }.background(Color.White).border(2.dp, ink), contentAlignment = Alignment.Center) {
-                    MainChromeIcon("menu", ink)
+                }.background(FinPopColors.Cream).border(2.dp, ink), contentAlignment = Alignment.Center) {
+                    MainChromeIcon("menu", ink, Modifier.size(iconSize))
                 }
             }
         }

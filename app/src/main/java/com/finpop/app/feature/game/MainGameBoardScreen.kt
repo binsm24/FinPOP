@@ -1,6 +1,9 @@
 package com.finpop.app.feature.game
 
+import com.finpop.app.feature.home.playerCharacterPortrait
+import com.finpop.app.ui.FinPopColors
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -28,6 +31,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.Layout
@@ -35,6 +39,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import com.finpop.app.R
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -57,11 +63,11 @@ import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlin.random.Random
 
-private val Ink = Color(0xFF0F172A)
-private val Blue = Color(0xFF1D4ED8)
+private val Ink = FinPopColors.Ink
+private val Blue = FinPopColors.Blue
 private val AiRed = Color(0xFFDC2626)
-private val Paper = Color(0xFFF8FAFC)
-private val Muted = Color(0xFF475569)
+private val Paper = FinPopColors.PaleBlue
+private val Muted = FinPopColors.Muted
 
 /** UI adapter IDs: map core.model.PlayerId explicitly when the domain module is merged. */
 enum class GameBoardPlayerId { P1, P2 }
@@ -95,6 +101,7 @@ data class GameBoardUiState(
     val pendingPurchases: List<TilePurchaseUiEvent> = emptyList(),
     val receivedPurchaseIds: Set<String> = emptySet(),
     val isPlayerResting: Boolean = false,
+    val playerCharacterId: String = "CHEESE",
 ) {
     val isPlayerTurn: Boolean get() = currentPlayerId == GameBoardPlayerId.P1
 
@@ -138,7 +145,9 @@ fun MainGameBoardScreen(
         modifier = modifier.fillMaxSize().background(Paper).safeDrawingPadding(),
         containerColor = Paper,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = { MainAppBar("Game Board", onMenuClick) },
+        topBar = {
+            MainAppBar("Game Board", onMenuClick, titleSize = 30.sp, iconSize = 32.dp, fitTitleToWidth = true)
+        },
         bottomBar = { MainBottomNavigationBar(MainTab.Board, onTabSelected) },
     ) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
@@ -169,8 +178,14 @@ fun MainGameBoardContent(
             .padding(start = 12.dp, end = 15.dp, top = 8.dp, bottom = 10.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                PlayerCard("나", state.playerGold, state.playerTurnsRemaining, state.isPlayerTurn, false, Modifier.weight(1f))
-                PlayerCard("AI", state.aiGold, state.aiTurnsRemaining, !state.isPlayerTurn, true, Modifier.weight(1f))
+                PlayerCard(
+                    "나", state.playerGold, state.playerTurnsRemaining, state.isPlayerTurn,
+                    playerCharacterPortrait(state.playerCharacterId), Blue, Modifier.weight(1f),
+                )
+                PlayerCard(
+                    "AI", state.aiGold, state.aiTurnsRemaining, !state.isPlayerTurn,
+                    R.drawable.popbot_idle, AiRed, Modifier.weight(1f),
+                )
             }
             Board(state, onRollDice, onTileClick, Modifier.weight(1f).fillMaxWidth(), onPurchaseAnimationFinished)
         }
@@ -203,37 +218,43 @@ private fun FitBoardViewport(modifier: Modifier, content: @Composable () -> Unit
 }
 
 @Composable
-private fun PlayerCard(name: String, gold: Int, turns: Int, active: Boolean, ai: Boolean, modifier: Modifier) {
-    val accent = if (ai) Color(0xFFD9472B) else Blue
-    val turnAccent = if (active) accent else Muted
-    Column(modifier.heightIn(min = 84.dp).hardShadow(2f).background(Color.White, RoundedCornerShape(4.dp))
-        .border(2.dp, Ink, RoundedCornerShape(4.dp)).padding(10.dp), verticalArrangement = Arrangement.Center) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            Box(Modifier.size(34.dp).background(if (ai) Color(0xFFFEE2E2) else Blue, RoundedCornerShape(12.dp))
-                .border(1.5.dp, if (ai) accent else Ink, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-                BoardIcon(if (ai) "robot" else "person", if (ai) accent else Color.White, Modifier.size(22.dp))
-            }
-            Column(Modifier.weight(1f)) {
+private fun PlayerCard(
+    name: String, gold: Int, turns: Int, active: Boolean, portrait: Int, accent: Color, modifier: Modifier,
+) {
+    val cardShape = RoundedCornerShape(4.dp)
+    Row(
+        modifier.heightIn(min = 84.dp).hardShadow(2f).background(FinPopColors.Cream, cardShape)
+            .border(2.dp, if (active) accent else FinPopColors.Line, cardShape).padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Image(
+            painterResource(portrait), contentDescription = null,
+            modifier = Modifier.size(48.dp).background(FinPopColors.LightBlue, RoundedCornerShape(10.dp)).padding(3.dp),
+        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(name, color = Ink, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
-                Text("${NumberFormat.getIntegerInstance(Locale.US).format(gold)} G", color = if (ai) Ink else Blue,
-                    fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.ExtraBold)
+                if (active) {
+                    Text("✓", Modifier.clearAndSetSemantics { contentDescription = "현재 턴" }
+                        .background(accent, CircleShape).padding(horizontal = 4.dp),
+                        color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                }
             }
-        }
-        Spacer(Modifier.height(5.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("${NumberFormat.getIntegerInstance(Locale.US).format(gold)} G", color = Ink,
+                fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.ExtraBold)
             Text("${turns.coerceAtLeast(0)}턴 남음",
-                Modifier.background(turnAccent.copy(alpha = .1f)).padding(horizontal = 4.dp, vertical = 1.dp),
-                color = turnAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-            Text(if (active) (if (ai) "AI 턴" else "내 턴") else "대기",
-                Modifier.background(if (active) accent else Color(0xFFE2E8F0), RoundedCornerShape(2.dp))
-                    .padding(horizontal = 7.dp, vertical = 2.dp),
-                color = if (active) Color.White else Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
 
 private data class BoardTile(val id: Int, val column: Int, val row: Int, val number: String,
     val title: String, val footer: String, val icon: String, val arrow: String, val color: Color = Color.White)
+
+private val GoldenKeyPaper = Color(0xFFFFF2A8)
+private val IslandPaper = Color(0xFFD3F1E2)
+private val AlternateTilePaper = Color(0xFFD3E8F7)
 
 internal data class QuizTile(
     val id: Int,
@@ -255,19 +276,19 @@ internal fun quizTile(id: Int): QuizTile? {
 }
 
 private val Tiles = listOf(
-    BoardTile(0, 0, 0, "휴식", "무인도", "1턴 대기", "island", "→", Color(0xFFE8F5E9)),
-    BoardTile(1, 1, 0, "06", "예금", "120G", "deposit", "→"),
+    BoardTile(0, 0, 0, "휴식", "무인도", "1턴 대기", "island", "→", IslandPaper),
+    BoardTile(1, 1, 0, "06", "예금", "120G", "deposit", "→", AlternateTilePaper),
     BoardTile(2, 2, 0, "07", "적금", "150G", "savings", "→"),
-    BoardTile(3, 3, 0, "", "황금열쇠", "이벤트", "key", "↓", Color(0xFFFFDDB8)),
+    BoardTile(3, 3, 0, "", "황금열쇠", "이벤트", "key", "↓", GoldenKeyPaper),
     BoardTile(4, 3, 1, "08", "금리", "180G", "rate", "↓"),
-    BoardTile(5, 3, 2, "09", "자산", "210G", "asset", "↓"),
+    BoardTile(5, 3, 2, "09", "자산", "210G", "asset", "↓", AlternateTilePaper),
     BoardTile(6, 3, 3, "10", "펀드", "170G", "fund", "↓"),
     BoardTile(7, 3, 4, "00", "출발", "+200G", "flag", "←"),
-    BoardTile(8, 2, 4, "01", "주식", "190G", "stock", "←"),
+    BoardTile(8, 2, 4, "01", "주식", "190G", "stock", "←", AlternateTilePaper),
     BoardTile(9, 1, 4, "02", "채권", "160G", "bond", "←"),
-    BoardTile(10, 0, 4, "", "황금열쇠", "이벤트", "key", "↑", Color(0xFFFFDDB8)),
+    BoardTile(10, 0, 4, "", "황금열쇠", "이벤트", "key", "↑", GoldenKeyPaper),
     BoardTile(11, 0, 3, "03", "만기", "200G", "hourglass", "↑"),
-    BoardTile(12, 0, 2, "04", "복리", "220G", "chart", "↑"),
+    BoardTile(12, 0, 2, "04", "복리", "220G", "chart", "↑", AlternateTilePaper),
     BoardTile(13, 0, 1, "05", "배당", "240G", "coin", "↑"),
 )
 
@@ -275,7 +296,7 @@ private val Tiles = listOf(
 private fun Board(state: GameBoardUiState, onRollDice: (GameBoardPlayerId) -> Unit, onTileClick: (Int) -> Unit,
     modifier: Modifier = Modifier, onPurchaseAnimationFinished: (String) -> Unit = {}) {
     val activePurchase = state.pendingPurchases.firstOrNull()
-    BoxWithConstraints(modifier.hardShadow().background(Color(0xFFE2E8F0))
+    BoxWithConstraints(modifier.hardShadow().background(FinPopColors.LightBlue)
         .border(2.dp, Ink).padding(7.dp)) {
         val gap = 4.dp
         val tileWidth = (this@BoxWithConstraints.maxWidth - gap * 3) / 4
@@ -285,10 +306,10 @@ private fun Board(state: GameBoardUiState, onRollDice: (GameBoardPlayerId) -> Un
                 .size(tileWidth * 2 + gap, tileHeight * 3 + gap * 2)
                 .background(Paper, RoundedCornerShape(3.dp)).border(2.dp, Ink, RoundedCornerShape(3.dp)),
                 contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.padding(horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     RollingDice(state, onRollDice)
                     Spacer(Modifier.height(12.dp))
-                    Text(if (state.isRolling) "ROLLING…" else "DICE ${state.diceValue.coerceIn(1, 6)}", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(if (state.isRolling) "ROLLING…" else "DICE ${state.diceValue.coerceIn(1, 6)}", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
                     Text(when {
                         state.isRolling -> "주사위 굴리는 중"
                         state.movingPlayerId != null -> if (state.isPlayerTurn) "내 말 이동 중" else "AI 말 이동 중"
@@ -298,7 +319,8 @@ private fun Board(state: GameBoardUiState, onRollDice: (GameBoardPlayerId) -> Un
                         !state.canRollDice -> "이벤트 처리 중"
                         else -> "주사위를 눌러 굴려보세요"
                     },
-                        color = Muted, fontSize = 9.sp, textAlign = TextAlign.Center)
+                        color = Ink, fontSize = 15.sp, lineHeight = 19.sp,
+                        fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
                 }
             }
             Tiles.forEach { tile ->
@@ -308,9 +330,10 @@ private fun Board(state: GameBoardUiState, onRollDice: (GameBoardPlayerId) -> Un
             }
             val sameTile = state.playerPosition == state.aiPosition
             BoardPawn(state.playerPosition, ai = false, sameTile, tileWidth, tileHeight, gap,
-                moving = state.movingPlayerId == GameBoardPlayerId.P1)
+                moving = state.movingPlayerId == GameBoardPlayerId.P1,
+                portrait = playerCharacterPortrait(state.playerCharacterId))
             BoardPawn(state.aiPosition, ai = true, sameTile, tileWidth, tileHeight, gap,
-                moving = state.movingPlayerId == GameBoardPlayerId.P2)
+                moving = state.movingPlayerId == GameBoardPlayerId.P2, portrait = R.drawable.popbot_idle)
         }
     }
 }
@@ -323,26 +346,25 @@ private fun Tile(tile: BoardTile, state: GameBoardUiState, onClick: () -> Unit, 
         .clickable(role = Role.Button, onClickLabel = "${tile.title} 상세 보기", onClick = onClick)
         .semantics { contentDescription = "${tile.title}, ${tile.footer}" }.padding(4.dp)) {
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(tile.number, color = if (tile.id == 7 || tile.id == 0) Color.White else Ink,
-                    modifier = Modifier.background(when (tile.id) { 7 -> Blue; 0 -> Muted; else -> Color.Transparent }).padding(horizontal = 1.dp),
-                    fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                Text(tile.arrow, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Text(tile.arrow, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Box(Modifier.size(if (tile.icon == "key") 39.dp else 30.dp)
-                    .background(if (tile.icon == "key") Color.White else Color.Transparent, CircleShape), contentAlignment = Alignment.Center) {
-                    BoardIcon(tile.icon, if (tile.icon in listOf("deposit", "stock", "chart", "flag", "coin")) Blue else Ink,
-                        Modifier.size(if (tile.icon == "island") 35.dp else 27.dp))
-                }
-                Text(tile.title, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
+                BoardIcon(
+                    tile.icon, Blue,
+                    Modifier.weight(1f, fill = false).sizeIn(maxWidth = 38.dp, maxHeight = 38.dp).aspectRatio(1f),
+                    monochrome = true,
+                )
+                Text(tile.title, color = Ink, fontSize = if (tile.icon == "key") 13.sp else 14.sp,
+                    lineHeight = 17.sp, fontWeight = FontWeight.Normal, textAlign = TextAlign.Center,
+                    maxLines = 1, softWrap = false)
             }
         }
         // Queued purchases wait their turn instead of showing the new stamp prematurely.
         val waiting = state.pendingPurchases.any { it.tileId == tile.id }
         if (purchase != null || (owned != null && !waiting)) {
             OwnershipStamp(purchase, owned ?: Blue, onPurchaseAnimationFinished,
-                Modifier.align(Alignment.TopStart).padding(top = 16.dp))
+                Modifier.align(Alignment.TopStart).padding(top = 8.dp))
         }
     }
 }
@@ -369,27 +391,29 @@ private fun OwnershipStamp(event: TilePurchaseUiEvent?, settledColor: Color,
         GameBoardPlayerId.P2 -> AiRed
         null -> settledColor
     }
-    Box(modifier.size(25.dp).graphicsLayer {
-        scaleX = stampScale
-        scaleY = stampScale
-        translationY = -24.dp.toPx() * (1f - p)
-        rotationZ = -12f
-        alpha = (.2f + p * .8f).coerceIn(0f, 1f)
-    }.border(1.5.dp, tint.copy(alpha = .65f), CircleShape)
-        .semantics { contentDescription = if (tint == Blue) "플레이어 소유 도장" else "AI 소유 도장" },
-        contentAlignment = Alignment.Center) {
-        Text("G", color = tint.copy(alpha = .65f), fontSize = 14.sp, fontWeight = FontWeight.Black)
-    }
+    Image(
+        painter = painterResource(R.drawable.popcorn_ownership_stamp),
+        contentDescription = if (tint == Blue) "플레이어 소유 도장" else "AI 소유 도장",
+        colorFilter = ColorFilter.tint(tint),
+        modifier = modifier.size(32.dp).graphicsLayer {
+            scaleX = stampScale
+            scaleY = stampScale
+            translationY = -24.dp.toPx() * (1f - p)
+            rotationZ = -12f
+            alpha = .2f + p * .65f
+        },
+    )
 }
 
 @Composable
 private fun BoardPawn(
     position: Int, ai: Boolean, sameTile: Boolean,
-    tileWidth: Dp, tileHeight: Dp, gap: Dp, moving: Boolean,
+    tileWidth: Dp, tileHeight: Dp, gap: Dp, moving: Boolean, portrait: Int,
 ) {
     val tile = Tiles.getOrNull(position) ?: return
-    val pawnSize = 25.dp
-    val spacing = if (sameTile) (if (ai) 13.5.dp else (-13.5).dp) else 0.dp
+    val pawnSize = minOf(42.dp, (tileWidth - 6.dp) / 2)
+    val halfSeparation = (pawnSize + 2.dp) / 2
+    val spacing = if (sameTile) (if (ai) halfSeparation else -halfSeparation) else 0.dp
     val x by animateDpAsState(
         (tileWidth + gap) * tile.column + (tileWidth - pawnSize) / 2 + spacing,
         tween(PawnHopMillis, easing = FastOutSlowInEasing), label = "Pawn X",
@@ -408,10 +432,10 @@ private fun BoardPawn(
     }
     Box(Modifier.zIndex(if (moving) 2f else 1f)
         .offset { IntOffset(x.roundToPx(), (y - 12.dp * lift.value).roundToPx()) }
-        .size(pawnSize).background(if (ai) Muted else Color(0xFFF59E0B), CircleShape)
-        .border(1.5.dp, Ink, CircleShape).semantics { contentDescription = if (ai) "AI 현재 위치" else "내 현재 위치" },
+        .size(pawnSize).background(FinPopColors.Cream, CircleShape)
+        .border(3.dp, if (ai) AiRed else FinPopColors.DeepBlue, CircleShape).semantics { contentDescription = if (ai) "AI 현재 위치" else "내 현재 위치" },
         contentAlignment = Alignment.Center) {
-        BoardIcon(if (ai) "robot" else "person", if (ai) Color.White else Ink, Modifier.size(17.dp))
+        Image(painterResource(portrait), contentDescription = null, modifier = Modifier.fillMaxSize().padding(4.dp))
     }
 }
 
@@ -432,7 +456,7 @@ private fun RollingDice(state: GameBoardUiState, onRollDice: (GameBoardPlayerId)
             rotationZ = if (rolling) phase * 720f else 0f
             translationY = if (rolling) (-kotlin.math.abs(kotlin.math.sin(phase * Math.PI * 3)) * 16.dp.toPx()).toFloat() else 0f
         }
-        .hardShadow(4f).background(Color.White, RoundedCornerShape(8.dp))
+        .hardShadow(4f).background(FinPopColors.Cream, RoundedCornerShape(8.dp))
         .border(2.dp, Ink, RoundedCornerShape(8.dp))
         .clickable(enabled = state.canRollDice && state.isPlayerTurn && !rolling && state.playerTurnsRemaining > 0,
             role = Role.Button, onClickLabel = "주사위 굴리기", onClick = { onRollDice(state.currentPlayerId) })
@@ -480,11 +504,11 @@ private val IconPaths = mapOf(
 ).mapValues { (_, path) -> PathParser().parsePathString(path).toPath() }
 
 @Composable
-internal fun BoardIcon(kind: String, tint: Color, modifier: Modifier = Modifier) {
+internal fun BoardIcon(kind: String, tint: Color, modifier: Modifier = Modifier, monochrome: Boolean = false) {
     Canvas(modifier) {
         scale(size.width / 24f, size.height / 24f, pivot = Offset.Zero) {
             val path = IconPaths[kind] ?: return@scale
-            if (kind == "island") drawPath(path, Color(0xFF10B981))
+            if (kind == "island") drawPath(path, if (monochrome) tint.copy(alpha = .3f) else Color(0xFF10B981))
             if (kind == "flag") drawPath(path, Blue.copy(alpha = .3f))
             drawPath(path, tint, style = Stroke(1.8f))
         }

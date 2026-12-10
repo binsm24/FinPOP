@@ -1,13 +1,12 @@
 package com.finpop.app
 
+import com.finpop.app.ui.FinPopColors
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.lightColorScheme
-import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -29,13 +28,7 @@ class MainActivity : ComponentActivity() {
         val gameModel = ViewModelProvider(this)[GameSessionViewModel::class.java]
         setContent {
             MaterialTheme(
-                colorScheme = lightColorScheme(
-                    primary = Color(0xFF1D4ED8),
-                    background = Color(0xFFFAF8FF),
-                    surface = Color(0xFFFAF8FF),
-                    onBackground = Color(0xFF0F172A),
-                    onSurface = Color(0xFF0F172A),
-                ),
+                colorScheme = FinPopColors.Scheme,
             ) {
                 Navigation(onMessage = ::showMessage, gameStore = gameModel.store, splashSession = splashSession)
             }

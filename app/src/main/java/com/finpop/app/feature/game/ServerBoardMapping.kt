@@ -22,6 +22,7 @@ internal fun ServerGame.toFinalBoardState(ui: GameSessionUi): GameBoardUiState {
     fun owns(id: String) = tiles.filter { it.ownerPlayerId == id }.map { toBoardTileId(it.tileId) }.toSet()
     return GameBoardUiState(
         playerGold = p1.gameGold, aiGold = p2.gameGold,
+        playerCharacterId = p1.characterId,
         playerTurnsRemaining = p1.remainingTurns, aiTurnsRemaining = p2.remainingTurns,
         currentPlayerId = if (currentPlayerId == "P2") GameBoardPlayerId.P2 else GameBoardPlayerId.P1,
         dicePlayerId = if (ui.roller == "P2") GameBoardPlayerId.P2 else GameBoardPlayerId.P1,
