@@ -61,7 +61,6 @@ internal fun ServerGoldenKeyPopup(state: GameGoldenKeyUiState, actions: GameGold
             }
             if (result.amount != 0) Text("+${result.amount}G", color = FinPopColors.Blue,
                 fontSize = 32.sp, fontWeight = FontWeight.Black)
-            Text("서버에서 확정한 결과를 보드에 반영했습니다.")
             QuizButton("확인하고 계속하기", filled = true, enabled = state.canConfirm, onClick = confirm)
         }
     }

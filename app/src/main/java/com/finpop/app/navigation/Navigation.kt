@@ -23,10 +23,12 @@ import androidx.navigation.compose.rememberNavController
 import com.finpop.app.data.auth.AuthRepository
 import com.finpop.app.data.user.OwnedCharacter
 import com.finpop.app.data.user.UserProfile
+import com.finpop.app.data.lobby.LobbyCharacter
+import com.finpop.app.data.lobby.LobbyRepository
+import com.finpop.app.feature.home.LobbyScreen
 import com.finpop.app.data.user.UserRepository
 import com.finpop.app.feature.auth.LoginAction
 import com.finpop.app.feature.auth.LoginScreen
-import com.finpop.app.feature.game.GameLobbyScreen
 import com.finpop.app.feature.game.GameSessionStore
 import com.finpop.app.feature.game.ServerGameBoardRoute
 import com.finpop.app.feature.splash.SplashScreen
@@ -47,6 +49,17 @@ fun Navigation(
 ) {
     val navController = rememberNavController()
     var shownSplashSession by remember { mutableIntStateOf(0) }
+    var selectedCharacter by rememberSaveable { mutableStateOf("CHEESE") }
+    var startMode by rememberSaveable { mutableStateOf("resume") }
+
+    fun backToLobby() {
+        if (!navController.popBackStack("lobby", inclusive = false)) {
+            navController.navigate("lobby") {
+                popUpTo(navController.graph.id) { inclusive = true }
+                launchSingleTop = true
+            }
+        }
+    }
 
     NavHost(
         navController = navController,
@@ -57,32 +70,21 @@ fun Navigation(
         composable("splash") { entry ->
             var hasSession by remember { mutableStateOf<Boolean?>(null) }
             var splashFinished by remember { mutableStateOf(false) }
-            var loadingFinished by remember { mutableStateOf(false) }
             LaunchedEffect(entry) {
                 hasSession = try { AuthRepository.hasSession() }
                 catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) { false }
             }
-            LaunchedEffect(loadingFinished, hasSession) {
-                if (loadingFinished && hasSession != null && navController.currentBackStackEntry == entry) {
-                    navController.navigate(if (hasSession == true) "game-board" else "login") {
+            LaunchedEffect(splashFinished, hasSession) {
+                if (splashFinished && hasSession != null && navController.currentBackStackEntry == entry) {
+                    navController.navigate(if (hasSession == true) "lobby" else "login") {
                         popUpTo("splash") { inclusive = true }
                         launchSingleTop = true
                     }
                 }
             }
-            if (!splashFinished) {
-                SplashScreen(onEnter = {
-                    loadingFinished = hasSession != null
-                    splashFinished = true
-                })
-            } else if (!loadingFinished) {
-                FinPopLoadingScreen(
-                    message = "로그인 상태를 확인하고 있어요.",
-                    ready = hasSession != null,
-                    onFinished = { loadingFinished = true },
-                )
-            }
+            if (!splashFinished) SplashScreen(onEnter = { splashFinished = true })
+            else FinPopLoadingScreen("로그인 상태를 확인하고 있어요.")
         }
         composable("login") {
             // 로그인 진행 상태 (로딩 중인 버튼, 에러 메시지)
@@ -100,7 +102,7 @@ fun Navigation(
                         AuthRepository.signInWithGoogle(context)
                         val me = UserRepository.getMyProfile()
                         onMessage("${me.nickname}님 환영해요! (Lv.${me.userLevel})")
-                        navController.navigate("game-board") { popUpTo("login") { inclusive = true }; launchSingleTop = true }
+                        navController.navigate("lobby") { popUpTo("login") { inclusive = true }; launchSingleTop = true }
                     } catch (e: GetCredentialCancellationException) {
                         // 사용자가 계정 선택 창을 닫음 → 아무것도 안 함
                     } catch (cancelled: CancellationException) {
@@ -120,7 +122,7 @@ fun Navigation(
                     try {
                         AuthRepository.signInAsGuest()
                         onMessage("게스트로 시작합니다")
-                        navController.navigate("game-board") { popUpTo("login") { inclusive = true }; launchSingleTop = true }
+                        navController.navigate("lobby") { popUpTo("login") { inclusive = true }; launchSingleTop = true }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {
@@ -150,70 +152,108 @@ fun Navigation(
                 )
             }
         }
+        composable("lobby") {
+            var profile by remember { mutableStateOf<UserProfile?>(null) }
+            var characters by remember { mutableStateOf<List<LobbyCharacter>>(emptyList()) }
+            var hasActiveGame by remember { mutableStateOf(false) }
+            var loading by remember { mutableStateOf(true) }
+            var loadError by remember { mutableStateOf<String?>(null) }
+            var reload by remember { mutableIntStateOf(0) }
+            LaunchedEffect(reload) {
+                loading = true
+                loadError = null
+                try {
+                    val me = UserRepository.getMyProfile()
+                    val list = LobbyRepository.characters()
+                    profile = me
+                    characters = list
+                    hasActiveGame = LobbyRepository.activeGame() != null
+                    if (list.none { it.id == selectedCharacter && it.unlocked }) {
+                        selectedCharacter = me.selectedCharacterId?.takeIf { id -> list.any { it.id == id && it.unlocked } }
+                            ?: list.firstOrNull { it.unlocked }?.id ?: "CHEESE"
+                    }
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { loadError = "대기방 정보를 불러오지 못했어요." }
+                finally { loading = false }
+            }
+            LobbyScreen(
+                nickname = profile?.nickname.orEmpty(),
+                walletGold = profile?.walletGold,
+                userLevel = profile?.userLevel ?: 1,
+                characters = characters,
+                selectedCharacterId = selectedCharacter,
+                hasActiveGame = hasActiveGame,
+                loading = loading,
+                errorMessage = loadError,
+                onSelectCharacter = { selectedCharacter = it },
+                onStartGame = {
+                    startMode = if (hasActiveGame) "replace" else "new"
+                    navController.navigate("game-board") { launchSingleTop = true }
+                },
+                onResumeGame = {
+                    startMode = "resume"
+                    navController.navigate("game-board") { launchSingleTop = true }
+                },
+                onRetry = { reload++ },
+            )
+        }
         composable("game-board") {
             val context = LocalContext.current
             val scope = rememberCoroutineScope()
             var showLogoutDialog by remember { mutableStateOf(false) }
             var signingOut by remember { mutableStateOf(false) }
             var logoutError by remember { mutableStateOf<String?>(null) }
-            var profile by remember { mutableStateOf<UserProfile?>(null) }
-            var owned by remember { mutableStateOf(emptyList<OwnedCharacter>()) }
-            var inGame by remember { mutableStateOf(false) }
+            var ready by remember { mutableStateOf(false) }
             var entryError by remember { mutableStateOf<String?>(null) }
             var attempt by remember { mutableIntStateOf(0) }
-            var loadingFinished by remember(attempt) { mutableStateOf(profile != null) }
             LaunchedEffect(attempt) {
                 try {
                     val me = UserRepository.getMyProfile()
                     gameStore.bindUser(me.id)
-                    owned = UserRepository.getOwnedCharacters(me.id)
-                    profile = me
+                    gameStore.start(selectedCharacter)
+                    ready = true
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) { entryError = "사용자 정보를 불러오지 못했습니다. 다시 시도해 주세요." }
             }
             val gameUi by gameStore.state.collectAsState()
-            val me = profile
-            if (me != null && loadingFinished && !inGame) {
-                GameLobbyScreen(me.walletGold, owned, onMenuClick = {
-                    logoutError = null
-                    showLogoutDialog = true
-                }, onStart = { characterId ->
-                    if (gameUi.game?.status in setOf("FINISHED", "ABANDONED")) gameStore.startNewGame(characterId)
-                    else gameStore.start(characterId)
-                    inGame = true
-                })
-            }
-            if (me != null && loadingFinished && inGame && gameUi.boundUserId != null) ServerGameBoardRoute(gameStore, onExit = {
-                navController.navigate("login") {
-                    popUpTo(navController.graph.id) { inclusive = true }
-                    launchSingleTop = true
+            LaunchedEffect(ready, startMode, gameUi.game?.status, gameUi.busy, gameUi.pending) {
+                if (!ready || startMode == "resume" || gameUi.busy || gameUi.pending != null) return@LaunchedEffect
+                when (gameUi.game?.status) {
+                    "ACTIVE", "PAUSED" -> {
+                        if (startMode == "replace") {
+                            gameStore.abandonGame()
+                        } else {
+                            startMode = "resume"
+                        }
+                    }
+                    "FINISHED", "ABANDONED" -> {
+                        startMode = "resume"
+                        gameStore.startNewGame(selectedCharacter)
+                    }
+                    else -> Unit
                 }
+            }
+            if (ready && gameUi.boundUserId != null) ServerGameBoardRoute(gameStore, onExit = {
+                backToLobby()
             }, onMessage = onMessage, onLogout = {
                 logoutError = null
                 showLogoutDialog = true
             }, onNewGame = {
-                inGame = false
-                attempt++
+                backToLobby()
             })
-            if (!loadingFinished) {
+            if (!ready) {
                 androidx.compose.foundation.layout.Box(
                     androidx.compose.ui.Modifier.fillMaxSize(),
                     contentAlignment = androidx.compose.ui.Alignment.Center,
                 ) {
-                    if (entryError == null) FinPopLoadingScreen(
-                        message = "대기방 정보를 불러오고 있어요.",
-                        ready = me != null,
-                        onFinished = { loadingFinished = true },
-                    )
+                    if (entryError == null) FinPopLoadingScreen("대결을 준비하고 있어요.")
                     else ErrorNoticePopup(
-                        title = "대기방을 불러오지 못했어요",
+                        title = "대결을 불러오지 못했어요",
                         message = entryError.orEmpty(),
                         retryLabel = "다시 시도하기",
                         onRetry = { entryError = null; attempt++ },
-                        secondaryLabel = "로그인 화면으로",
-                        onSecondary = {
-                            navController.navigate("login") { popUpTo("game-board") { inclusive = true } }
-                        },
+                        secondaryLabel = "대기방으로",
+                        onSecondary = { backToLobby() },
                     )
                 }
             }

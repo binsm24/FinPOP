@@ -42,8 +42,8 @@ private val TicketLemon = Color(0xFFFFED75)
 @Composable
 internal fun FinPopLoadingScreen(
     message: String,
-    ready: Boolean,
-    onFinished: () -> Unit,
+    ready: Boolean = false,
+    onFinished: () -> Unit = {},
     onExit: (() -> Unit)? = null,
 ) {
     val progress = remember { Animatable(0f) }

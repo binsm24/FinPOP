@@ -469,7 +469,9 @@ internal fun specialTileEvent(tileId: Int): SpecialTileEvent? = when (tileId) {
 }
 
 @Composable
-internal fun SpecialTilePopup(event: SpecialTileEvent, onConfirm: () -> Unit, onClose: () -> Unit) {
+internal fun SpecialTilePopup(event: SpecialTileEvent, onConfirm: () -> Unit, onClose: () -> Unit,
+    enabled: Boolean = true, islandStatus: String = "1턴 대기", islandDescription: String? = null,
+    confirmLabel: String? = null, dismissible: Boolean = true) {
     val key = event == SpecialTileEvent.GoldenKey
     val title = if (key) "황금열쇠" else "무인도"
     val accent = if (key) Blue else Green
@@ -481,7 +483,8 @@ internal fun SpecialTilePopup(event: SpecialTileEvent, onConfirm: () -> Unit, on
         icon = if (key) "key" else "island",
         iconBackground = if (key) Gold else Color.White,
         iconColor = if (key) Ink else Green,
-        onClose = onClose,
+        onClose = { if (enabled && dismissible) onClose() },
+        showClose = enabled && dismissible,
     ) {
         Column(
             Modifier.fillMaxWidth().background(FinPopColors.PaleBlue, Corners).padding(13.dp),
@@ -493,18 +496,19 @@ internal fun SpecialTilePopup(event: SpecialTileEvent, onConfirm: () -> Unit, on
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Text(if (key) "+$GoldenKeyBonus" else "1턴 대기",
+                Text(if (key) "+$GoldenKeyBonus" else islandStatus,
                     color = accent, fontSize = 32.sp, fontWeight = FontWeight.Black)
                 Text(if (key) "G (골드)" else "(무인도 표류)",
                     color = Ink, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
         }
+        if (!key && islandDescription != null) Text(islandDescription, color = Muted, fontSize = 13.sp)
         QuizButton(
-            if (key) "이벤트 혜택 받기" else "휴식 확인하고 턴 넘기기",
-            filled = true, accent = accent, onClick = onConfirm,
+            confirmLabel ?: if (key) "이벤트 혜택 받기" else "휴식 확인하고 턴 넘기기",
+            filled = true, accent = accent, enabled = enabled, onClick = onConfirm,
         )
-        QuizButton("보드판으로 복귀", filled = false, onClick = onClose)
+        if (dismissible) QuizButton("보드판으로 복귀", filled = false, enabled = enabled, onClick = onClose)
     }
 }
 

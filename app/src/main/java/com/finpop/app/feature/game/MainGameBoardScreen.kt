@@ -1,5 +1,6 @@
 package com.finpop.app.feature.game
 
+import com.finpop.app.feature.home.playerCharacterPortrait
 import com.finpop.app.ui.FinPopColors
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image

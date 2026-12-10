@@ -1,5 +1,6 @@
 package com.finpop.app.feature.game
 
+import com.finpop.app.feature.home.playerCharacterPortrait
 import com.finpop.app.ui.FinPopColors
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.RepeatMode
