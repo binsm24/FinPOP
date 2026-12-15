@@ -24,7 +24,8 @@ import kotlinx.coroutines.delay
 @Composable
 fun ServerGameBoardRoute(store: GameSessionStore, onExit: () -> Unit, onMessage: (String) -> Unit, onLogout: (() -> Unit)? = null,
     goldenKeyOverlay: (@Composable (GameGoldenKeyUiState, GameGoldenKeyActions) -> Unit)? = null,
-    onNewGame: () -> Unit = { store.startNewGame() }) {
+    onNewGame: () -> Unit = { store.startNewGame() },
+    onTabSelected: ((com.finpop.app.ui.component.MainTab) -> Unit)? = null) {
     val lifecycle = (LocalContext.current as? LifecycleOwner)?.lifecycle
     DisposableEffect(store, lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
@@ -152,7 +153,11 @@ fun ServerGameBoardRoute(store: GameSessionStore, onExit: () -> Unit, onMessage:
             onMenuClick = {
                 if (game.phase == "FINISHED") hideFinished = false else showMenu = true
             },
-            onTabSelected = { if (!hasPopup) onMessage("해당 화면은 연결 준비 중입니다.") },
+            onTabSelected = { tab ->
+                if (!hasPopup && tab != com.finpop.app.ui.component.MainTab.Board) {
+                    onTabSelected?.invoke(tab) ?: onMessage("해당 화면은 연결 준비 중입니다.")
+                }
+            },
             onRollDice = { store.roll() },
             onTileClick = { if (!hasPopup) onMessage("칸 상세 화면은 연결 준비 중입니다.") },
             onPurchaseAnimationFinished = store::purchaseAnimationFinished,
