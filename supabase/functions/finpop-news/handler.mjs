@@ -20,6 +20,7 @@ const UNIT = {
 };
 const NEWS_TTL_MS = 5 * 60 * 1000;
 const MARKET_TTL_MS = 30 * 60 * 1000;
+const MARKET_DEADLINE_MS = 10 * 1000; // 앱 읽기 제한(20초)보다 넉넉히 짧게
 
 const meta = (uuid) => ({ serverTime: new Date().toISOString(), requestId: uuid() });
 
@@ -56,6 +57,7 @@ export function createHandler({
   fetcher = fetch,
   uuid = () => crypto.randomUUID(),
   now = () => new Date(),
+  deadlineMs = MARKET_DEADLINE_MS,
 } = {}) {
   const cache = new Map(); // 인스턴스 메모리 캐시 (같은 요청 반복 호출 절약)
   const cached = async (key, ttl, load) => {
@@ -161,18 +163,27 @@ export function createHandler({
     return Array.isArray(rows) ? rows.filter((r) => r.result === 1) : [];
   }
 
-  /** 최근 영업일 2일치 환율 (주말·공휴일·오전 11시 이전에는 빈 배열이 오므로 거슬러 올라간다) */
+  /**
+   * 최근 영업일 2일치 환율. 주말·공휴일·오전 11시 이전에는 빈 배열이 오므로
+   * 최근 8일을 한꺼번에(병렬로) 조회한 뒤 값이 있는 최신 2일을 고른다.
+   */
   async function fxTwoDays() {
-    const days = [];
-    const d = kstToday(now());
-    for (let i = 0; i < 10 && days.length < 2; i++) {
-      const rows = await fxDay(d);
-      if (rows.length) days.push({ date: new Date(d), rows });
-      d.setUTCDate(d.getUTCDate() - 1);
-    }
+    const today = kstToday(now());
+    const dates = Array.from({ length: 8 }, (_, i) => new Date(today.getTime() - i * 86400 * 1000));
+    const results = await Promise.all(dates.map(async (date) => {
+      try { return { date, rows: await fxDay(date) }; } catch { return { date, rows: [] }; }
+    }));
+    const days = results.filter((d) => d.rows.length).slice(0, 2);
     if (!days.length) throw new Error("FX empty");
     return days;
   }
+
+  /** 지정 시간 안에 끝나지 않으면 실패로 처리 (앱 제한 시간 20초보다 짧게) */
+  const withDeadline = (promise, ms, label) => {
+    let timer;
+    const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(label + " timeout")), ms); });
+    return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+  };
 
   async function market(url) {
     const raw = url.searchParams.get("symbols");
@@ -188,17 +199,18 @@ export function createHandler({
     if (!env.DATA_GO_KR_SERVICE_KEY && !env.KOREAEXIM_API_KEY)
       return ok({ items: sampleMarket(symbols, fetchedAt), isSample: true });
 
-    let fx = null;
+    // 환율은 주가지수와 동시에 조회하고, 전체에 제한 시간을 둔다.
     const needFx = symbols.some((s) => FX_CODE[s]) && env.KOREAEXIM_API_KEY;
-    if (needFx) {
-      try { fx = await cached("fx", MARKET_TTL_MS, fxTwoDays); }
-      catch (e) { console.error("fx", e?.message); }
-    }
+    const fxPromise = needFx
+      ? withDeadline(cached("fx", MARKET_TTL_MS, fxTwoDays), deadlineMs, "fx")
+          .catch((e) => { console.error("fx", e?.message); return null; })
+      : Promise.resolve(null);
     const items = await Promise.all(symbols.map(async (symbol) => {
       if (INDEX_NAME[symbol]) {
         if (!env.DATA_GO_KR_SERVICE_KEY) return unavailable(symbol, "금융위원회 지수시세정보");
         try {
-          const quote = await cached("idx|" + symbol, MARKET_TTL_MS, () => indexQuote(symbol));
+          const quote = await withDeadline(
+            cached("idx|" + symbol, MARKET_TTL_MS, () => indexQuote(symbol)), deadlineMs, "index");
           return { symbol, unit: UNIT[symbol], status: "AVAILABLE", fetchedAt, ...quote };
         } catch (e) {
           console.error("index", symbol, e?.message);
@@ -206,6 +218,7 @@ export function createHandler({
         }
       }
       const source = "한국수출입은행 환율정보";
+      const fx = await fxPromise;
       const pick = (day) => num(day?.rows.find((r) => r.cur_unit === FX_CODE[symbol])?.deal_bas_r);
       const value = pick(fx?.[0]);
       if (value == null) return unavailable(symbol, source);

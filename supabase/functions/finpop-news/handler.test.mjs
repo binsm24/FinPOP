@@ -36,4 +36,15 @@ const n=calls.length; await get(h,"/v1/market-indicators"); assert.equal(calls.l
 h=createHandler({env:{NAVER_CLIENT_ID:"i",NAVER_CLIENT_SECRET:"s"},fetcher:async()=>new Response("x",{status:500})});
 [s,b]=await get(h,"/v1/news"); assert.equal(s,503); assert.equal(b.error.code,"NEWS_UPSTREAM_UNAVAILABLE");
 [s,b]=await get(h,"/v1/nope"); assert.equal(s,404);
+// 환율 8일치는 병렬 조회, 느린 공급원은 제한 시간 안에 "조회 불가"로 처리
+let inflight=0,maxInflight=0;
+const slow=async(u)=>{u=String(u);inflight++;maxInflight=Math.max(maxInflight,inflight);
+ await new Promise(r=>setTimeout(r,u.includes("koreaexim")?300:20));inflight--;
+ if(u.includes("koreaexim")) return Response.json([]);
+ return Response.json({response:{body:{items:{item:[{basDt:"20261214",clpr:"2500",vs:"1",fltRt:"0.04"}]}}}});};
+h=createHandler({env:{DATA_GO_KR_SERVICE_KEY:"k",KOREAEXIM_API_KEY:"f"},fetcher:slow,deadlineMs:150});
+const t0=Date.now();[s,b]=await get(h,"/v1/market-indicators");const took=Date.now()-t0;
+const mm=Object.fromEntries(b.data.items.map(i=>[i.symbol,i]));
+assert.equal(mm.KOSPI.status,"AVAILABLE"); assert.equal(mm.USD_KRW.status,"UNAVAILABLE");
+assert.ok(took<280,"deadline respected: "+took); assert.ok(maxInflight>=8,"parallel: "+maxInflight);
 console.log("all ok");

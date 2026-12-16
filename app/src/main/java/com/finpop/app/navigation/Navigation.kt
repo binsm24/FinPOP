@@ -72,17 +72,21 @@ fun Navigation(
         }
     }
 
-    // 하단 탭(보드·뉴스·마이페이지) 이동. 탭끼리는 상태를 저장하고 복원한다.
+    fun inBackStack(route: String) = runCatching { navController.getBackStackEntry(route) }.isSuccess
+
+    // 하단 탭(보드·뉴스·마이페이지) 이동.
+    // 게임 중에 뉴스로 가면 게임 화면을 백스택에 남겨 두고, 보드 탭을 누르면 대기방을 거치지 않고 진행 중인 게임으로 바로 돌아온다.
     fun selectTab(tab: MainTab) {
-        val route = when (tab) {
-            MainTab.Board -> "lobby"
-            MainTab.News -> "news"
-            MainTab.MyPage -> { onMessage("마이페이지는 준비 중이에요"); return }
-        }
-        navController.navigate(route) {
-            popUpTo("lobby") { saveState = true }
-            launchSingleTop = true
-            restoreState = true
+        when (tab) {
+            MainTab.Board -> {
+                if (inBackStack("game-board")) navController.popBackStack("game-board", inclusive = false)
+                else backToLobby()
+            }
+            MainTab.News -> navController.navigate("news") {
+                launchSingleTop = true
+                if (!inBackStack("game-board")) popUpTo("lobby")
+            }
+            MainTab.MyPage -> onMessage("마이페이지는 준비 중이에요")
         }
     }
 
