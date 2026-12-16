@@ -26,6 +26,17 @@ import com.finpop.app.data.user.UserProfile
 import com.finpop.app.data.lobby.LobbyCharacter
 import com.finpop.app.data.lobby.LobbyRepository
 import com.finpop.app.feature.home.LobbyScreen
+import com.finpop.app.feature.news.NewsRoute
+import com.finpop.app.ui.component.MainBottomNavigationBar
+import com.finpop.app.ui.component.MainTab
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.Modifier
 import com.finpop.app.data.user.UserRepository
 import com.finpop.app.feature.auth.LoginAction
 import com.finpop.app.feature.auth.LoginScreen
@@ -58,6 +69,24 @@ fun Navigation(
                 popUpTo(navController.graph.id) { inclusive = true }
                 launchSingleTop = true
             }
+        }
+    }
+
+    fun inBackStack(route: String) = runCatching { navController.getBackStackEntry(route) }.isSuccess
+
+    // 하단 탭(보드·뉴스·마이페이지) 이동.
+    // 게임 중에 뉴스로 가면 게임 화면을 백스택에 남겨 두고, 보드 탭을 누르면 대기방을 거치지 않고 진행 중인 게임으로 바로 돌아온다.
+    fun selectTab(tab: MainTab) {
+        when (tab) {
+            MainTab.Board -> {
+                if (inBackStack("game-board")) navController.popBackStack("game-board", inclusive = false)
+                else backToLobby()
+            }
+            MainTab.News -> navController.navigate("news") {
+                launchSingleTop = true
+                if (!inBackStack("game-board")) popUpTo("lobby")
+            }
+            MainTab.MyPage -> onMessage("마이페이지는 준비 중이에요")
         }
     }
 
@@ -176,7 +205,7 @@ fun Navigation(
                 catch (_: Exception) { loadError = "대기방 정보를 불러오지 못했어요." }
                 finally { loading = false }
             }
-            LobbyScreen(
+            MainTabLayout(MainTab.Board, ::selectTab) { LobbyScreen(
                 nickname = profile?.nickname.orEmpty(),
                 walletGold = profile?.walletGold,
                 userLevel = profile?.userLevel ?: 1,
@@ -195,7 +224,12 @@ fun Navigation(
                     navController.navigate("game-board") { launchSingleTop = true }
                 },
                 onRetry = { reload++ },
-            )
+            ) }
+        }
+        composable("news") {
+            NewsRoute(bottomBar = {
+                MainBottomNavigationBar(MainTab.News, ::selectTab, Modifier.navigationBarsPadding())
+            })
         }
         composable("game-board") {
             val context = LocalContext.current
@@ -240,7 +274,7 @@ fun Navigation(
                 showLogoutDialog = true
             }, onNewGame = {
                 backToLobby()
-            })
+            }, onTabSelected = ::selectTab)
             if (!ready) {
                 androidx.compose.foundation.layout.Box(
                     androidx.compose.ui.Modifier.fillMaxSize(),
@@ -307,5 +341,15 @@ fun Navigation(
                 popUpTo(navController.graph.id) { inclusive = true }
             }
         }
+    }
+}
+
+/** 하단 탭이 있는 화면용 틀. 화면 자체의 safeDrawingPadding 이 내비게이션 바 여백을 중복 적용하지 않게 한다. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MainTabLayout(selected: MainTab, onTabSelected: (MainTab) -> Unit, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) { content() }
+        MainBottomNavigationBar(selected, onTabSelected, Modifier.navigationBarsPadding())
     }
 }
