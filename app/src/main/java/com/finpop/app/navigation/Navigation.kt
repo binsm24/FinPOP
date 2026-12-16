@@ -25,18 +25,20 @@ import com.finpop.app.data.user.OwnedCharacter
 import com.finpop.app.data.user.UserProfile
 import com.finpop.app.data.lobby.LobbyCharacter
 import com.finpop.app.data.lobby.LobbyRepository
+import com.finpop.app.feature.character.CharacterManagementRoute
+import com.finpop.app.feature.mypage.TemporaryMyPageRoute
+import com.finpop.app.ui.component.MainTab
+import com.finpop.app.ui.component.MainBottomNavigationBar
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.Modifier
 import com.finpop.app.feature.home.LobbyScreen
 import com.finpop.app.feature.news.NewsRoute
-import com.finpop.app.ui.component.MainBottomNavigationBar
-import com.finpop.app.ui.component.MainTab
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.ui.Modifier
 import com.finpop.app.data.user.UserRepository
 import com.finpop.app.feature.auth.LoginAction
 import com.finpop.app.feature.auth.LoginScreen
@@ -62,6 +64,7 @@ fun Navigation(
     var shownSplashSession by remember { mutableIntStateOf(0) }
     var selectedCharacter by rememberSaveable { mutableStateOf("CHEESE") }
     var startMode by rememberSaveable { mutableStateOf("resume") }
+    var characterRevision by remember { mutableIntStateOf(0) }
 
     fun backToLobby() {
         if (!navController.popBackStack("lobby", inclusive = false)) {
@@ -84,9 +87,14 @@ fun Navigation(
             }
             MainTab.News -> navController.navigate("news") {
                 launchSingleTop = true
-                if (!inBackStack("game-board")) popUpTo("lobby")
+                if (inBackStack("game-board")) popUpTo("game-board")
+                else popUpTo("lobby")
             }
-            MainTab.MyPage -> onMessage("마이페이지는 준비 중이에요")
+            MainTab.MyPage -> navController.navigate("mypage") {
+                launchSingleTop = true
+                if (inBackStack("game-board")) popUpTo("game-board")
+                else popUpTo("lobby")
+            }
         }
     }
 
@@ -188,7 +196,7 @@ fun Navigation(
             var loading by remember { mutableStateOf(true) }
             var loadError by remember { mutableStateOf<String?>(null) }
             var reload by remember { mutableIntStateOf(0) }
-            LaunchedEffect(reload) {
+            LaunchedEffect(reload, characterRevision) {
                 loading = true
                 loadError = null
                 try {
@@ -225,6 +233,26 @@ fun Navigation(
                 },
                 onRetry = { reload++ },
             ) }
+        }
+        composable("mypage") {
+            TemporaryMyPageRoute(
+                reloadKey = characterRevision,
+                onOpenCharacterManagement = {
+                    navController.navigate("character-management") { launchSingleTop = true }
+                },
+                onTabSelected = ::selectTab,
+                onMessage = onMessage,
+            )
+        }
+        // 마이페이지의 관리방 버튼에서 이 경로로 이동합니다.
+        composable("character-management") {
+            CharacterManagementRoute(
+                onBack = { navController.popBackStack() },
+                onAccountChanged = { id ->
+                    if (id != null) selectedCharacter = id
+                    characterRevision++
+                },
+            )
         }
         composable("news") {
             NewsRoute(bottomBar = {
