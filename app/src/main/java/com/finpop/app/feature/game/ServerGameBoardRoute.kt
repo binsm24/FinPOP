@@ -153,7 +153,11 @@ fun ServerGameBoardRoute(store: GameSessionStore, onExit: () -> Unit, onMessage:
             onMenuClick = {
                 if (game.phase == "FINISHED") hideFinished = false else showMenu = true
             },
-            onTabSelected = { tab -> if (!hasPopup) onTabSelected?.invoke(tab) ?: onMessage("해당 화면은 연결 준비 중입니다.") },
+            onTabSelected = { tab ->
+                if (!hasPopup && tab != com.finpop.app.ui.component.MainTab.Board) {
+                    onTabSelected?.invoke(tab) ?: onMessage("해당 화면은 연결 준비 중입니다.")
+                }
+            },
             onRollDice = { store.roll() },
             onTileClick = { if (!hasPopup) onMessage("칸 상세 화면은 연결 준비 중입니다.") },
             onPurchaseAnimationFinished = store::purchaseAnimationFinished,
