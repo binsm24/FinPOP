@@ -90,7 +90,7 @@ fun TemporaryMyPageRoute(
                 HorizontalDivider(color = C.Line)
                 MenuRow("▣", "퀴즈 카드 보관함", "연결 준비 중") { onMessage("보관함 화면은 연결 준비 중입니다.") }
                 HorizontalDivider(color = C.Line)
-                MenuRow("▤", "금융 뉴스", "연결 준비 중") { onTabSelected(MainTab.News) }
+                MenuRow("▤", "금융 뉴스", "경제 뉴스와 시장 지표 확인") { onTabSelected(MainTab.News) }
                 HorizontalDivider(color = C.Line)
                 MenuRow("?", "신뢰센터 & 고객 문의", "연결 준비 중") { onMessage("고객 문의 화면은 준비 중입니다.") }
             }
