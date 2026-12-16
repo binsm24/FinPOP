@@ -25,6 +25,14 @@ import com.finpop.app.data.user.OwnedCharacter
 import com.finpop.app.data.user.UserProfile
 import com.finpop.app.data.lobby.LobbyCharacter
 import com.finpop.app.data.lobby.LobbyRepository
+import com.finpop.app.feature.character.CharacterManagementRoute
+import com.finpop.app.feature.mypage.TemporaryMyPageRoute
+import com.finpop.app.ui.component.MainTab
+import com.finpop.app.ui.component.MainBottomNavigationBar
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.Modifier
 import com.finpop.app.feature.home.LobbyScreen
 import com.finpop.app.data.user.UserRepository
 import com.finpop.app.feature.auth.LoginAction
@@ -51,6 +59,7 @@ fun Navigation(
     var shownSplashSession by remember { mutableIntStateOf(0) }
     var selectedCharacter by rememberSaveable { mutableStateOf("CHEESE") }
     var startMode by rememberSaveable { mutableStateOf("resume") }
+    var characterRevision by remember { mutableIntStateOf(0) }
 
     fun backToLobby() {
         if (!navController.popBackStack("lobby", inclusive = false)) {
@@ -58,6 +67,14 @@ fun Navigation(
                 popUpTo(navController.graph.id) { inclusive = true }
                 launchSingleTop = true
             }
+        }
+    }
+
+    fun selectTemporaryTab(tab: MainTab) {
+        when (tab) {
+            MainTab.Board -> backToLobby()
+            MainTab.MyPage -> navController.navigate("mypage") { launchSingleTop = true }
+            MainTab.News -> onMessage("뉴스 탭은 팀원 PR 병합 후 연결할 예정입니다.")
         }
     }
 
@@ -159,7 +176,7 @@ fun Navigation(
             var loading by remember { mutableStateOf(true) }
             var loadError by remember { mutableStateOf<String?>(null) }
             var reload by remember { mutableIntStateOf(0) }
-            LaunchedEffect(reload) {
+            LaunchedEffect(reload, characterRevision) {
                 loading = true
                 loadError = null
                 try {
@@ -176,6 +193,8 @@ fun Navigation(
                 catch (_: Exception) { loadError = "대기방 정보를 불러오지 못했어요." }
                 finally { loading = false }
             }
+            Column(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f)) {
             LobbyScreen(
                 nickname = profile?.nickname.orEmpty(),
                 walletGold = profile?.walletGold,
@@ -195,6 +214,29 @@ fun Navigation(
                     navController.navigate("game-board") { launchSingleTop = true }
                 },
                 onRetry = { reload++ },
+            )
+                }
+                MainBottomNavigationBar(MainTab.Board, ::selectTemporaryTab, Modifier.navigationBarsPadding())
+            }
+        }
+        composable("mypage") {
+            TemporaryMyPageRoute(
+                reloadKey = characterRevision,
+                onOpenCharacterManagement = {
+                    navController.navigate("character-management") { launchSingleTop = true }
+                },
+                onTabSelected = ::selectTemporaryTab,
+                onMessage = onMessage,
+            )
+        }
+        // 마이페이지의 관리방 버튼에서 이 경로로 이동합니다.
+        composable("character-management") {
+            CharacterManagementRoute(
+                onBack = { navController.popBackStack() },
+                onAccountChanged = { id ->
+                    if (id != null) selectedCharacter = id
+                    characterRevision++
+                },
             )
         }
         composable("game-board") {
@@ -240,7 +282,7 @@ fun Navigation(
                 showLogoutDialog = true
             }, onNewGame = {
                 backToLobby()
-            })
+            }, onTabSelected = ::selectTemporaryTab)
             if (!ready) {
                 androidx.compose.foundation.layout.Box(
                     androidx.compose.ui.Modifier.fillMaxSize(),
