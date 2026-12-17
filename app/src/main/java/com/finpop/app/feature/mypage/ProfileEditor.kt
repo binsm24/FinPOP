@@ -43,7 +43,9 @@ private val avatarShape = RoundedCornerShape(12.dp)
 private const val PHOTO = "photo:"
 
 private fun avatarStore(context: Context) = context.getSharedPreferences("profile_avatars", Context.MODE_PRIVATE)
+/** 서버에서 받기 전까지 보여줄 기기 캐시. 원본은 서버(users.avatar)에 있다. */
 internal fun profileAvatar(context: Context, id: String) = avatarStore(context).getString(id, null) ?: "CHEESE"
+internal fun cacheAvatar(context: Context, id: String, avatar: String) = avatarStore(context).edit().putString(id, avatar).apply()
 
 private fun thumbnail(context: Context, uri: Uri): String {
     val resolver = context.contentResolver
@@ -159,7 +161,6 @@ internal fun EditProfileDialog(
             })
         if (!valid) Text("닉네임은 2~8자로 입력해 주세요.", color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
         else if (name != me.nickname) Text("닉네임 형식이 올바릅니다.", color = C.Blue, fontSize = 13.sp)
-        if (selected == PHOTO) Text("선택한 사진은 이 기기에만 저장돼요.", color = C.Muted, fontSize = 12.sp)
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onDismiss, enabled = !saving, modifier = Modifier.weight(1f)) { Text("취소") }
@@ -168,11 +169,18 @@ internal fun EditProfileDialog(
                 error = null
                 scope.launch {
                     try {
-                        val updated = if (name == me.nickname) me else UserRepository.updateNickname(me.id, name)
-                        if (chosen != avatar) avatarStore(context).edit().putString(me.id, chosen).apply()
-                        onSaved(updated, chosen)
+                        val (updated, saved) = UserRepository.updateProfile(name, chosen)
+                        cacheAvatar(context, me.id, saved)
+                        onSaved(updated, saved)
                     } catch (e: CancellationException) { throw e }
-                    catch (_: Exception) { error = "저장하지 못했어요. 닉네임과 연결 상태를 확인해 주세요." }
+                    catch (e: Exception) {
+                        val code = e.message.orEmpty()
+                        error = when {
+                            "INVALID_NICKNAME" in code -> "닉네임은 2~8자로 입력해 주세요."
+                            "INVALID_AVATAR" in code -> "사진을 저장하지 못했어요. 다른 사진을 선택해 주세요."
+                            else -> "저장하지 못했어요. 인터넷 연결을 확인해 주세요."
+                        }
+                    }
                     finally { saving = false }
                 }
             }) { Text(if (saving) "저장 중…" else "변경 완료") }
